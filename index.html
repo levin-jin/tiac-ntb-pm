@@ -651,7 +651,72 @@ const idbGet = async (id) => {
     q.onsuccess = () => ok(q.result);
   });
 };
-const fileSave = async (id, file) => sb ? sb.storage.from("files").upload(id, file, { upsert: true, contentType: file.type || void 0 }) : idbSave(id, file);
+const fileSave = async (id, file, onProgress) => {
+  const prog = (p) => { try { onProgress && onProgress(Math.max(0, Math.min(100, Math.round(p)))); } catch (e) {} };
+  prog(0);
+  if (!sb) {
+    await new Promise((ok) => {
+      const r = new FileReader();
+      r.onprogress = (e) => { if (e.lengthComputable) prog(e.loaded / e.total * 90); };
+      r.onloadend = ok;
+      r.readAsArrayBuffer(file);
+    });
+    await idbSave(id, file);
+    prog(100);
+    return {};
+  }
+  let token = SUPABASE_ANON_KEY;
+  try { const { data } = await sb.auth.getSession(); if (data && data.session) token = data.session.access_token; } catch (e) {}
+  return new Promise((ok) => {
+    const fallback = () => ok(sb.storage.from("files").upload(id, file, { upsert: true, contentType: file.type || void 0 }).then((r) => { if (!r.error) prog(100); return r; }));
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", SUPABASE_URL + "/storage/v1/object/files/" + id.split("/").map(encodeURIComponent).join("/"));
+      xhr.setRequestHeader("Authorization", "Bearer " + token);
+      xhr.setRequestHeader("apikey", SUPABASE_ANON_KEY);
+      xhr.setRequestHeader("x-upsert", "true");
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) prog(e.loaded / e.total * 99); };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) { prog(100); ok({}); return; }
+        let m = "HTTP " + xhr.status;
+        try { m = JSON.parse(xhr.responseText).message || m; } catch (e) {}
+        ok({ error: { message: m } });
+      };
+      xhr.onerror = fallback;
+      const fd = new FormData();
+      fd.append("cacheControl", "3600");
+      fd.append("", file);
+      xhr.send(fd);
+    } catch (e) { fallback(); }
+  });
+};
+const fileUrl = async (id) => {
+  if (sb) {
+    const { data } = await sb.storage.from("files").createSignedUrl(id, 21600);
+    return data ? data.signedUrl : "";
+  }
+  const f = await idbGet(id);
+  return f ? URL.createObjectURL(f) : "";
+};
+const fmtSize = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+function UploadProgress({ pct, name, size, isKm }) {
+  const done = pct >= 100, R = 17, C = 2 * Math.PI * R;
+  const col = done ? "#059669" : "#2563EB";
+  return /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 p-3 rounded-lg border border-slate-200 dark:border-[#222] bg-slate-50 dark:bg-slate-900/40" }, /* @__PURE__ */ React.createElement("div", { className: "relative shrink-0", style: { width: 44, height: 44 } }, /* @__PURE__ */ React.createElement("svg", { width: 44, height: 44, viewBox: "0 0 44 44", style: { transform: "rotate(-90deg)" } }, /* @__PURE__ */ React.createElement("circle", { cx: 22, cy: 22, r: R, fill: "none", stroke: "currentColor", strokeOpacity: 0.15, strokeWidth: 4 }), /* @__PURE__ */ React.createElement("circle", { cx: 22, cy: 22, r: R, fill: "none", stroke: col, strokeWidth: 4, strokeLinecap: "round", strokeDasharray: C, strokeDashoffset: C * (1 - pct / 100), style: { transition: "stroke-dashoffset .2s" } })), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-0 flex items-center justify-center font-black text-[10px]", style: { color: col } }, done ? /* @__PURE__ */ React.createElement(Icon, { name: "Check", size: 16 }) : pct + "%")), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 space-y-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "truncate font-bold" }, name || "file"), /* @__PURE__ */ React.createElement("span", { className: "shrink-0 font-mono text-[10px] font-bold", style: { color: col } }, pct, "%")), /* @__PURE__ */ React.createElement("div", { className: "w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "h-full rounded-full", style: { width: pct + "%", background: col, transition: "width .2s" } })), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500 dark:text-slate-400" }, done ? isKm ? "\u1794\u1789\u17D2\u1785\u17BC\u179B\u179A\u17BD\u1785\u179A\u17B6\u179B\u17CB \u2713" : "Upload complete \u2713" : (isKm ? "\u1780\u17C6\u1796\u17BB\u1784\u1794\u1789\u17D2\u1785\u17BC\u179B... " : "Uploading... ") + (size ? fmtSize(size) : ""))));
+}
+function GalleryVideo({ id }) {
+  const [src, setSrc] = useState("");
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setSrc(""); setErr(false);
+    fileUrl(id).then((u) => { if (alive) { u ? setSrc(u) : setErr(true); } }).catch(() => alive && setErr(true));
+    return () => { alive = false; };
+  }, [id]);
+  if (err) return /* @__PURE__ */ React.createElement("div", { className: "w-full h-full flex items-center justify-center text-xs text-white bg-slate-800" }, "Video not available");
+  if (!src) return /* @__PURE__ */ React.createElement("div", { className: "w-full h-full flex items-center justify-center text-xs text-white bg-slate-800" }, "Loading video...");
+  return /* @__PURE__ */ React.createElement("video", { src, controls: true, playsInline: true, preload: "metadata", className: "w-full h-full object-contain bg-black" });
+}
 const fileGet = async (id) => {
   if (!sb) return idbGet(id);
   const { data } = await sb.storage.from("files").download(id);
@@ -1791,26 +1856,29 @@ function DroneGallery({ images, title, canEdit, onChange, isKm }) {
   const [manage, setManage] = useState(false);
   useEffect(() => {
     if (!playing || images.length < 2) return;
-    const timer = setInterval(() => setIndex((i) => (i + 1) % images.length), 4e3);
+    const timer = setInterval(() => setIndex((i) => {
+      const nxt = (i + 1) % images.length;
+      return images[i % images.length] && images[i % images.length].video ? i : nxt;
+    }), 4e3);
     return () => clearInterval(timer);
-  }, [playing, images.length]);
+  }, [playing, images]);
   const idx = images.length ? index % images.length : 0;
   const current = images[idx];
   const kind = current ? linkKind(current.link) : "";
   const btn = "p-1 rounded border border-inherit hover:bg-slate-200 dark:hover:bg-slate-800";
-  return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(CardTitle, { icon: "Image", right: /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1" }, canEdit && /* @__PURE__ */ React.createElement("button", { onClick: () => setManage(true), className: "px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold" }, "\u270E ", isKm ? "\u1782\u17D2\u179A\u1794\u17CB\u1782\u17D2\u179A\u1784" : "Manage", " ", images.length, "/", MAX_PHOTOS), /* @__PURE__ */ React.createElement("button", { className: btn, onClick: () => setIndex((idx - 1 + images.length) % Math.max(1, images.length)) }, /* @__PURE__ */ React.createElement(Icon, { name: "ChevronLeft", size: 14 })), /* @__PURE__ */ React.createElement("button", { className: btn, onClick: () => setIndex((idx + 1) % Math.max(1, images.length)) }, /* @__PURE__ */ React.createElement(Icon, { name: "ChevronRight", size: 14 })), /* @__PURE__ */ React.createElement("button", { className: btn, onClick: () => setPlaying(!playing) }, /* @__PURE__ */ React.createElement(Icon, { name: playing ? "Pause" : "Play", size: 14 }))) }, title), current ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "relative rounded-md overflow-hidden aspect-video border border-inherit" }, current.url ? /* @__PURE__ */ React.createElement("img", { src: current.url, alt: current.caption || "Site photo", className: "w-full h-full object-cover" }) : /* @__PURE__ */ React.createElement(LinkTile, { kind: kind || "Link" }), current.link && /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement(CardTitle, { icon: "Image", right: /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1" }, canEdit && /* @__PURE__ */ React.createElement("button", { onClick: () => setManage(true), className: "px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold" }, "\u270E ", isKm ? "\u1782\u17D2\u179A\u1794\u17CB\u1782\u17D2\u179A\u1784" : "Manage", " ", images.length, "/", MAX_PHOTOS), /* @__PURE__ */ React.createElement("button", { className: btn, onClick: () => setIndex((idx - 1 + images.length) % Math.max(1, images.length)) }, /* @__PURE__ */ React.createElement(Icon, { name: "ChevronLeft", size: 14 })), /* @__PURE__ */ React.createElement("button", { className: btn, onClick: () => setIndex((idx + 1) % Math.max(1, images.length)) }, /* @__PURE__ */ React.createElement(Icon, { name: "ChevronRight", size: 14 })), /* @__PURE__ */ React.createElement("button", { className: btn, onClick: () => setPlaying(!playing) }, /* @__PURE__ */ React.createElement(Icon, { name: playing ? "Pause" : "Play", size: 14 }))) }, title), current ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "relative rounded-md overflow-hidden aspect-video border border-inherit" }, current.video ? /* @__PURE__ */ React.createElement(GalleryVideo, { key: current.video, id: current.video }) : current.url ? /* @__PURE__ */ React.createElement("img", { src: current.url, alt: current.caption || "Site photo", className: "w-full h-full object-cover" }) : /* @__PURE__ */ React.createElement(LinkTile, { kind: kind || "Link" }), current.link && /* @__PURE__ */ React.createElement(
     "a",
     {
       href: current.link,
       target: "_blank",
       rel: "noopener noreferrer",
-      className: "absolute top-2 right-2 px-2.5 py-1 rounded-full bg-black/60 hover:bg-black/80 text-white text-[10px] font-bold backdrop-blur flex items-center gap-1"
+      className: `absolute ${current.video ? "top-9" : "top-2"} right-2 px-2.5 py-1 rounded-full bg-black/60 hover:bg-black/80 text-white text-[10px] font-bold backdrop-blur flex items-center gap-1`
     },
     "\u2197 ",
     isKm ? "\u1794\u17BE\u1780\u179A\u17BC\u1794\u1796\u17C1\u1789" : "Open",
     " \xB7 ",
     kind
-  ), /* @__PURE__ */ React.createElement("div", { className: "absolute bottom-0 inset-x-0 px-3 pt-10 pb-2.5 bg-gradient-to-t from-black/65 via-black/25 to-transparent text-white text-[12px] font-bold flex items-end justify-between gap-2 pointer-events-none" }, /* @__PURE__ */ React.createElement("span", { className: "truncate", style: { textShadow: "0 1px 4px rgba(0,0,0,.85)" } }, current.caption), /* @__PURE__ */ React.createElement("span", { className: "shrink-0 font-mono text-[10px] px-2 py-0.5 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-white" }, idx + 1, " / ", images.length))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap justify-center gap-1 mt-2" }, images.map((_, i) => /* @__PURE__ */ React.createElement("button", { key: i, onClick: () => setIndex(i), className: `h-1.5 rounded-full transition-all ${i === idx ? "w-5 bg-blue-600" : "w-1.5 bg-slate-300 dark:bg-slate-700"}` })))) : /* @__PURE__ */ React.createElement("div", { className: "text-xs text-slate-500 py-6 text-center" }, isKm ? "\u1798\u17B7\u1793\u1791\u17B6\u1793\u17CB\u1798\u17B6\u1793\u179A\u17BC\u1794\u1790\u178F\u17D4" : "No photos yet."), manage && /* @__PURE__ */ React.createElement(PhotoManager, { images, isKm, onClose: () => setManage(false), onSave: (list) => {
+  ), /* @__PURE__ */ React.createElement("div", { className: current.video ? "absolute top-0 inset-x-0 px-3 pt-2 pb-8 bg-gradient-to-b from-black/60 to-transparent text-white text-[12px] font-bold flex items-start justify-between gap-2 pointer-events-none" : "absolute bottom-0 inset-x-0 px-3 pt-10 pb-2.5 bg-gradient-to-t from-black/65 via-black/25 to-transparent text-white text-[12px] font-bold flex items-end justify-between gap-2 pointer-events-none" }, /* @__PURE__ */ React.createElement("span", { className: "truncate", style: { textShadow: "0 1px 4px rgba(0,0,0,.85)" } }, current.video ? "\uD83C\uDFAC " : "", current.caption), /* @__PURE__ */ React.createElement("span", { className: "shrink-0 font-mono text-[10px] px-2 py-0.5 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-white" }, idx + 1, " / ", images.length))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap justify-center gap-1 mt-2" }, images.map((_, i) => /* @__PURE__ */ React.createElement("button", { key: i, onClick: () => setIndex(i), className: `h-1.5 rounded-full transition-all ${i === idx ? "w-5 bg-blue-600" : "w-1.5 bg-slate-300 dark:bg-slate-700"}` })))) : /* @__PURE__ */ React.createElement("div", { className: "text-xs text-slate-500 py-6 text-center" }, isKm ? "\u1798\u17B7\u1793\u1791\u17B6\u1793\u17CB\u1798\u17B6\u1793\u179A\u17BC\u1794\u1790\u178F\u17D4" : "No photos yet."), manage && /* @__PURE__ */ React.createElement(PhotoManager, { images, isKm, onClose: () => setManage(false), onSave: (list) => {
     onChange(list);
     setIndex(0);
     setManage(false);
@@ -1819,7 +1887,25 @@ function DroneGallery({ images, title, canEdit, onChange, isKm }) {
 function PhotoManager({ images, onSave, onClose, isKm }) {
   const L = (en, km) => isKm ? km : en;
   const [list, setList] = useState(images.map((p) => __spreadValues({}, p)));
-  const upd = (i, k, v) => setList(list.map((p, j) => j === i ? __spreadProps(__spreadValues({}, p), { [k]: v }) : p));
+  const upd = (i, k, v) => setList((l) => l.map((p, j) => j === i ? __spreadProps(__spreadValues({}, p), { [k]: v }) : p));
+  const [vup, setVup] = useState({});
+  const MAX_VIDEO_MB = 500;
+  const pickVideo = async (i, file) => {
+    if (!file) return;
+    if (!/^video\//i.test(file.type) && !/\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(file.name)) return alert(L("Please choose a video file (MP4, MOV, WEBM).", "សូមជ្រើសរើសឯកសារវីដេអូ (MP4, MOV, WEBM)។"));
+    if (file.size > MAX_VIDEO_MB * 1048576) return alert(L("Video is too large (max " + MAX_VIDEO_MB + " MB).", "វីដេអូធំពេក (អតិបរមា " + MAX_VIDEO_MB + " MB)។"));
+    const vid = "gallery-video-" + Date.now() + "-" + i;
+    setVup((m) => __spreadProps(__spreadValues({}, m), { [i]: { pct: 0, name: file.name, size: file.size } }));
+    const r = await fileSave(vid, file, (pct) => setVup((m) => __spreadProps(__spreadValues({}, m), { [i]: __spreadProps(__spreadValues({}, m[i] || {}), { pct }) })));
+    if (r && r.error) {
+      setVup((m) => { const n = __spreadValues({}, m); delete n[i]; return n; });
+      return alert(L("Video upload failed: ", "បញ្ចូលវីដេអូបរាជ័យ៖ ") + r.error.message);
+    }
+    upd(i, "video", vid);
+    upd(i, "videoName", file.name);
+    setTimeout(() => setVup((m) => { const n = __spreadValues({}, m); delete n[i]; return n; }), 900);
+  };
+  const busy = Object.keys(vup).length > 0;
   const move = (i, d) => {
     const j = i + d;
     if (j < 0 || j >= list.length) return;
@@ -1831,16 +1917,19 @@ function PhotoManager({ images, onSave, onClose, isKm }) {
     if (!file) return;
     upd(i, "url", await cropImage(file, 640, 360, 0.7));
   };
-  const save = () => onSave(list.map((p) => __spreadProps(__spreadValues({}, p), { link: normLink(p.link), caption: (p.caption || "").trim() })).filter((p) => p.url || p.link || p.caption));
+  const save = () => onSave(list.map((p) => __spreadProps(__spreadValues({}, p), { link: normLink(p.link), caption: (p.caption || "").trim() })).filter((p) => p.url || p.link || p.caption || p.video));
   return /* @__PURE__ */ React.createElement(Modal, { title: L("Real Site Photo & Drone Inspection", "\u179A\u17BC\u1794\u1790\u178F\u1780\u17B6\u179A\u178A\u17D2\u178B\u17B6\u1793 \u1793\u17B7\u1784\u178A\u17D2\u179A\u17BC\u1793"), onClose, width: "max-w-3xl" }, /* @__PURE__ */ React.createElement("div", { className: "p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/30 text-[11px] text-sky-800 dark:text-sky-200 leading-relaxed" }, L(
-    "Big photos / videos: upload to OneDrive or a Telegram group, then paste the share link here. A small preview photo is optional (auto-compressed).",
+    "You can upload a video directly (MP4/MOV/WEBM, max 500 MB). Or paste a OneDrive / Telegram share link. A small preview photo is optional (auto-compressed).",
     "\u179A\u17BC\u1794\u1790\u178F/\u179C\u17B8\u178A\u17C1\u17A2\u17BC\u1792\u17C6\u17D6 Upload \u1791\u17C5 OneDrive \u17AC Group Telegram \u179A\u17BD\u1785\u1794\u17B7\u1791\u1797\u17D2\u1787\u17B6\u1794\u17CB Link Share \u1793\u17C5\u1791\u17B8\u1793\u17C1\u17C7\u17D4 \u179A\u17BC\u1794 Preview \u178F\u17BC\u1785\u1782\u17BA\u179F\u17D2\u179A\u17C1\u1785\u1785\u17B7\u178F\u17D2\u178F (\u1794\u1784\u17D2\u179A\u17BD\u1798\u179F\u17D2\u179C\u17D0\u1799\u1794\u17D2\u179A\u179C\u178F\u17D2\u178F\u17B7)\u17D4"
   )), /* @__PURE__ */ React.createElement("div", { className: "space-y-3" }, list.map((p, i) => {
     const kind = linkKind(normLink(p.link));
     return /* @__PURE__ */ React.createElement("div", { key: i, className: "p-3 rounded-xl border border-slate-200 dark:border-[#222] bg-slate-50/70 dark:bg-slate-900/40 grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "aspect-video sm:aspect-[16/10] rounded-md overflow-hidden border border-inherit bg-slate-200 dark:bg-slate-800 relative" }, p.url ? /* @__PURE__ */ React.createElement("img", { src: p.url, alt: "", className: "w-full h-full object-cover" }) : /* @__PURE__ */ React.createElement(LinkTile, { kind: kind || "Link", small: true })), /* @__PURE__ */ React.createElement("div", { className: "space-y-2 min-w-0" }, /* @__PURE__ */ React.createElement("input", { value: p.caption || "", placeholder: L("Caption (what is in this photo?)", "Caption (\u1796\u17B7\u1796\u178E\u17CC\u1793\u17B6\u179A\u17BC\u1794\u1790\u178F)"), className: INPUT, onChange: (e) => upd(i, "caption", e.target.value) }), /* @__PURE__ */ React.createElement("input", { value: p.link || "", placeholder: L("Share link: OneDrive / Telegram / Google Drive", "Link Share: OneDrive / Telegram / Google Drive"), className: `${INPUT} font-mono`, onChange: (e) => upd(i, "link", e.target.value) }), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("label", { className: "px-2.5 py-1 rounded border border-inherit font-bold cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-800" }, "\u{1F4F7} ", p.url ? L("Change preview", "\u1794\u17D2\u178F\u17BC\u179A\u179A\u17BC\u1794 Preview") : L("Preview photo (optional)", "\u179A\u17BC\u1794 Preview (\u179F\u17D2\u179A\u17C1\u1785\u1785\u17B7\u178F\u17D2\u178F)"), /* @__PURE__ */ React.createElement("input", { type: "file", accept: "image/*", hidden: true, onChange: (e) => {
       pick(i, e.target.files[0]);
       e.target.value = "";
-    } })), p.url && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => upd(i, "url", ""), className: "px-2 py-1 rounded border border-inherit text-slate-500" }, L("Remove preview", "\u179B\u17BB\u1794 Preview")), kind && /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-white text-[10px] font-bold", style: { background: KIND_COLORS[kind][0] } }, kind), /* @__PURE__ */ React.createElement("span", { className: "flex-1" }), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => move(i, -1), className: "px-1.5 hover:text-blue-600" }, "\u25B2"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => move(i, 1), className: "px-1.5 hover:text-blue-600" }, "\u25BC"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setList(list.filter((_, j) => j !== i)), className: "px-1.5 text-rose-600" }, /* @__PURE__ */ React.createElement(Icon, { name: "Trash2", size: 14 })))));
+    } })), p.url && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => upd(i, "url", ""), className: "px-2 py-1 rounded border border-inherit text-slate-500" }, L("Remove preview", "\u179B\u17BB\u1794 Preview")), /* @__PURE__ */ React.createElement("label", { className: `px-2.5 py-1 rounded border border-inherit font-bold cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-800 ${vup[i] ? "opacity-50 pointer-events-none" : ""}` }, "\uD83C\uDFAC ", p.video ? L("Change video", "ប្តូរវីដេអូ") : L("Upload video", "បញ្ចូលវីដេអូ"), /* @__PURE__ */ React.createElement("input", { type: "file", accept: "video/*", className: "hidden", onChange: (e) => {
+      pickVideo(i, e.target.files[0]);
+      e.target.value = "";
+    } })), p.video && !vup[i] && /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => { upd(i, "video", ""); upd(i, "videoName", ""); }, className: "px-2 py-1 rounded border border-inherit text-slate-500" }, L("Remove video", "លុបវីដេអូ")), kind && /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-white text-[10px] font-bold", style: { background: KIND_COLORS[kind][0] } }, kind), /* @__PURE__ */ React.createElement("span", { className: "flex-1" }), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => move(i, -1), className: "px-1.5 hover:text-blue-600" }, "\u25B2"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => move(i, 1), className: "px-1.5 hover:text-blue-600" }, "\u25BC"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setList(list.filter((_, j) => j !== i)), className: "px-1.5 text-rose-600" }, /* @__PURE__ */ React.createElement(Icon, { name: "Trash2", size: 14 }))), vup[i] && /* @__PURE__ */ React.createElement(UploadProgress, { pct: vup[i].pct, name: vup[i].name, size: vup[i].size, isKm }), p.video && !vup[i] && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] font-bold text-emerald-600 dark:text-emerald-400 truncate" }, "\uD83C\uDFAC ", p.videoName || L("Video attached", "មានវីដេអូ"))));
   })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between pt-3 border-t border-inherit gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement(
     "button",
     {
@@ -1856,7 +1945,7 @@ function PhotoManager({ images, onSave, onClose, isKm }) {
     "/",
     MAX_PHOTOS,
     ")"
-  ), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: onClose, className: "px-3 py-1.5 rounded border border-inherit" }, L("Cancel", "\u1794\u17C4\u17C7\u1794\u1784\u17CB")), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: save, className: "px-4 py-1.5 rounded bg-blue-600 text-white font-bold" }, L("Save", "\u179A\u1780\u17D2\u179F\u17B6\u1791\u17BB\u1780")))));
+  ), /* @__PURE__ */ React.createElement("div", { className: "flex gap-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: onClose, className: "px-3 py-1.5 rounded border border-inherit" }, L("Cancel", "\u1794\u17C4\u17C7\u1794\u1784\u17CB")), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: save, disabled: busy, className: "px-4 py-1.5 rounded bg-blue-600 text-white font-bold disabled:opacity-40" }, busy ? L("Uploading...", "កំពុងបញ្ចូល...") : L("Save", "\u179A\u1780\u17D2\u179F\u17B6\u1791\u17BB\u1780")))));
 }
 function useWeather() {
   const [w, setW] = useState(null);
@@ -2144,7 +2233,7 @@ function DailyReport({ r, ctx, signers }) {
     }
   )), /* @__PURE__ */ React.createElement(RSec, { title: isKm ? "\u1791\u17B8\u178F\u17B6\u17C6\u1784\u1782\u1798\u17D2\u179A\u17C4\u1784 \u1793\u17B7\u1784\u17A2\u17B6\u1780\u17B6\u179F\u1792\u17B6\u178F\u17BB" : "Project Location & Weather" }, /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3 text-[10px]" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "font-bold text-[11px]" }, PROJECT_ADDRESS), /* @__PURE__ */ React.createElement("div", { className: "text-slate-600 mt-1" }, "GPS: ", LOC.lat, ", ", LOC.lon), /* @__PURE__ */ React.createElement("div", { className: "text-slate-500 break-all" }, "https://maps.google.com/?q=", LOC.lat, ",", LOC.lon)), /* @__PURE__ */ React.createElement("div", null, cur ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "font-bold text-[11px]" }, WX(cur.weather_code), " ", Math.round(cur.temperature_2m), "\xB0C \xB7 ", isKm ? "\u179F\u17C6\u178E\u17BE\u1798" : "Humidity", " ", cur.relative_humidity_2m, "% \xB7 ", isKm ? "\u1781\u17D2\u1799\u179B\u17CB" : "Wind", " ", Math.round(cur.wind_speed_10m), " km/h"), daily && /* @__PURE__ */ React.createElement("div", { className: "flex gap-1.5 mt-1.5" }, daily.time.slice(0, 5).map((d, i) => /* @__PURE__ */ React.createElement("div", { key: d, className: "flex-1 text-center rounded border border-slate-200 py-0.5" }, /* @__PURE__ */ React.createElement("div", { className: "text-[8px] text-slate-500" }, d.slice(5)), /* @__PURE__ */ React.createElement("div", null, WX(daily.weather_code[i])), /* @__PURE__ */ React.createElement("div", { className: "text-[8px] font-bold" }, Math.round(daily.temperature_2m_max[i]), "\xB0/", Math.round(daily.temperature_2m_min[i]), "\xB0"))))) : /* @__PURE__ */ React.createElement("div", { className: "text-slate-500" }, weather && weather.error ? isKm ? "\u1798\u17B7\u1793\u17A2\u17B6\u1785\u1791\u17B6\u1789\u17A2\u17B6\u1780\u17B6\u179F\u1792\u17B6\u178F\u17BB" : "Weather unavailable" : "\u2026")))), /* @__PURE__ */ React.createElement(RSec, { title: t.droneGalleryTitle, accent: "#8B5CF6", breakable: true }, photos.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500" }, "\u2014") : /* @__PURE__ */ React.createElement("div", { className: "grid gap-2", style: { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } }, photos.map((p, i) => {
     const kind = linkKind(p.link);
-    return /* @__PURE__ */ React.createElement("div", { key: i, className: "avoid-break" }, /* @__PURE__ */ React.createElement("div", { className: "aspect-video rounded border border-slate-300 overflow-hidden bg-slate-100" }, p.url ? /* @__PURE__ */ React.createElement("img", { src: p.url, alt: "", className: "w-full h-full object-cover" }) : /* @__PURE__ */ React.createElement(LinkTile, { kind: kind || "Link", small: true })), /* @__PURE__ */ React.createElement("div", { className: "text-[9px] mt-0.5 leading-tight font-semibold" }, i + 1, ". ", p.caption), p.link && /* @__PURE__ */ React.createElement("div", { className: "text-[7.5px] text-slate-500 break-all leading-tight" }, kind, ": ", p.link));
+    return /* @__PURE__ */ React.createElement("div", { key: i, className: "avoid-break" }, /* @__PURE__ */ React.createElement("div", { className: "aspect-video rounded border border-slate-300 overflow-hidden bg-slate-100" }, p.url ? /* @__PURE__ */ React.createElement("img", { src: p.url, alt: "", className: "w-full h-full object-cover" }) : p.video ? /* @__PURE__ */ React.createElement("div", { className: "w-full h-full flex items-center justify-center bg-slate-800 text-white" }, /* @__PURE__ */ React.createElement(Icon, { name: "Video", size: 26 })) : /* @__PURE__ */ React.createElement(LinkTile, { kind: kind || "Link", small: true }), p.video && /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-1 left-1 px-1.5 rounded bg-black/70 text-white text-[9px] font-bold" }, "VIDEO")), /* @__PURE__ */ React.createElement("div", { className: "text-[9px] mt-0.5 leading-tight font-semibold" }, i + 1, ". ", p.caption), p.link && /* @__PURE__ */ React.createElement("div", { className: "text-[7.5px] text-slate-500 break-all leading-tight" }, kind, ": ", p.link));
   }))));
 }
 const SIGNERS_KEY = "tia-report-signers";
@@ -2511,6 +2600,7 @@ function App() {
   const [photos, setPhotos] = usePersist("tia-photos", droneImages);
   const [editing, setEditing] = useState(null);
   const [newFile, setNewFile] = useState(null);
+  const [upPct, setUpPct] = useState(null);
   const [sCurve, setSCurve] = usePersist("tia-scurve", initialSCurveData);
   const lastActual = [...sCurve].reverse().find((d) => Number(d.actual) > 0);
   const completePct = lastActual ? Math.round(Number(lastActual.actual) * 10) / 10 : 0;
@@ -2693,8 +2783,9 @@ function App() {
     const cat = categories.find((c) => c.key === key);
     setActiveSub(cat && cat.subFolders.length > 0 ? cat.subFolders[0] : "");
   };
-  const uploadDocument = (e) => {
+  const uploadDocument = async (e) => {
     e.preventDefault();
+    if (upPct !== null) return;
     if (!newDoc.name.trim() || !newFile) return;
     const cat = categories.find((c) => c.key === newDoc.category);
     const docNum = newDoc.docNum.trim().replace(/\s+/g, "").toUpperCase();
@@ -2713,9 +2804,18 @@ function App() {
       downloads: 0,
       hasFile: true
     });
-    Promise.resolve(fileSave(created.id, newFile)).then((r) => { if (r && r.error) alert("Upload failed: " + r.error.message); setTimeout(loadUsage, 1500); });
+    setUpPct(0);
+    const r = await fileSave(created.id, newFile, setUpPct);
+    if (r && r.error) {
+      setUpPct(null);
+      return alert("Upload failed: " + r.error.message);
+    }
+    setUpPct(100);
+    await new Promise((ok) => setTimeout(ok, 800));
+    setUpPct(null);
+    setTimeout(loadUsage, 1500);
     setNewFile(null);
-    setDocuments([created, ...documents]);
+    setDocuments((ds) => [created, ...ds]);
     setNewDoc(EMPTY_DOC_FORM);
     setModal(null);
   };
@@ -2757,8 +2857,16 @@ function App() {
     if (!editDoc.name.trim() || !docNum) return;
     if (numbered.some((d) => d.id !== editDoc.id && d.docNum.toUpperCase() === docNum)) return alert((isKm ? "\u179B\u17C1\u1781\u17AF\u1780\u179F\u17B6\u179A\u1793\u17C1\u17C7\u1798\u17B6\u1793\u179A\u17BD\u1785\u17A0\u17BE\u1799: " : "This Document No. already exists: ") + docNum);
     if (editDocFile) {
-      const r = await fileSave(editDoc.id, editDocFile);
-      if (r && r.error) return alert("Upload failed: " + r.error.message);
+      if (upPct !== null) return;
+      setUpPct(0);
+      const r = await fileSave(editDoc.id, editDocFile, setUpPct);
+      if (r && r.error) {
+        setUpPct(null);
+        return alert("Upload failed: " + r.error.message);
+      }
+      setUpPct(100);
+      await new Promise((ok) => setTimeout(ok, 800));
+      setUpPct(null);
     }
     setDocuments(documents.map((d) => d.id === editDoc.id ? __spreadProps(__spreadValues({}, d), { name: editDoc.name.trim(), docNum, format: editDocFile ? guessFormat(editDocFile.name) : editDoc.format, status: editDoc.status, hasFile: d.hasFile || !!editDocFile, updatedAt: (/* @__PURE__ */ new Date()).toISOString().split("T")[0] }) : d));
     setEditDoc(null);
@@ -2961,8 +3069,8 @@ function App() {
           return /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 p-2 rounded border border-blue-500/40" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold" }, isKm ? "Dashboard (%, ថ្ងៃ, S-Curve, បញ្ជី, រូបថត)" : "Dashboard (progress %, dates, S-Curve, lists, photos)"), /* @__PURE__ */ React.createElement("select", { value: dl, onChange: (e) => setEditPerm("edit_dashboard", e.target.value === "edit"), className: `px-2 py-1 rounded border text-[11px] font-bold ${dl === "edit" ? "border-emerald-500 text-emerald-600" : "border-amber-500 text-amber-600"} bg-white dark:bg-[#121212]` }, /* @__PURE__ */ React.createElement("option", { value: "view" }, isKm ? "មើលតែប៉ុណ្ណោះ" : "View only"), /* @__PURE__ */ React.createElement("option", { value: "edit" }, isKm ? "មើល និង កែប្រែ" : "View & Edit")));
         })(), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500" }, isKm ? "\u1780\u17B6\u179A\u1795\u17D2\u179B\u17B6\u179F\u17CB\u1794\u17D2\u178F\u17BC\u179A\u179A\u1780\u17D2\u179F\u17B6\u1791\u17BB\u1780\u179F\u17D2\u179C\u17D0\u1799\u1794\u17D2\u179A\u179C\u178F\u17D2\u178F\u17B7\u17D4 \u17A2\u17D2\u1793\u1780\u1794\u17D2\u179A\u17BE\u1783\u17BE\u1789\u179F\u17B7\u1791\u17D2\u1792\u17B7\u1790\u17D2\u1798\u17B8\u1796\u17C1\u179B refresh \u1791\u17C6\u1796\u17D0\u179A\u17D4" : "Changes save automatically. The user sees new access after refreshing the page."))), /* @__PURE__ */ React.createElement("div", { className: "flex justify-end" }, /* @__PURE__ */ React.createElement("button", { onClick: () => setModal(null), className: "px-4 py-1.5 rounded bg-blue-600 text-white font-bold" }, "Close")));
   const subFolderOptions = categories.find((c) => c.key === newDoc.category) || { subFolders: [], subFoldersKm: [] };
-  const editDocModal = editDoc && /* @__PURE__ */ React.createElement(Modal, { title: (isKm ? "\u1780\u17C2\u1794\u17D2\u179A\u17C2\u17AF\u1780\u179F\u17B6\u179A" : "Edit document") + ": " + editDoc.docNum, onClose: () => setEditDoc(null) }, /* @__PURE__ */ React.createElement("form", { onSubmit: saveEditDoc, className: "space-y-3" }, /* @__PURE__ */ React.createElement(Field, { label: "Document No." }, /* @__PURE__ */ React.createElement("input", { required: true, className: INPUT, value: editDoc.docNum, onChange: (e) => setEditDoc(__spreadProps(__spreadValues({}, editDoc), { docNum: e.target.value })) })), /* @__PURE__ */ React.createElement(Field, { label: isKm ? "\u1788\u17D2\u1798\u17C4\u17C7\u17AF\u1780\u179F\u17B6\u179A" : "Name" }, /* @__PURE__ */ React.createElement("input", { required: true, className: INPUT, value: editDoc.name, onChange: (e) => setEditDoc(__spreadProps(__spreadValues({}, editDoc), { name: e.target.value })) })), /* @__PURE__ */ React.createElement(Field, { label: t.status }, /* @__PURE__ */ React.createElement("select", { className: INPUT, value: editDoc.status, onChange: (e) => setEditDoc(__spreadProps(__spreadValues({}, editDoc), { status: e.target.value })) }, STATUSES.map((x) => /* @__PURE__ */ React.createElement("option", { key: x, value: x }, x)))), /* @__PURE__ */ React.createElement(Field, { label: isKm ? "\u1787\u17C6\u1793\u17BD\u179F\u17A0\u17D2\u179C\u17B6\u1799\u1790\u17D2\u1798\u17B8 (\u1798\u17B7\u1793\u1785\u17B6\u17C6\u1794\u17B6\u1785\u17CB)" : "Replace file (optional)" }, /* @__PURE__ */ React.createElement("input", { type: "file", className: INPUT, onChange: (e) => setEditDocFile(e.target.files[0] || null) })), /* @__PURE__ */ React.createElement("div", { className: "flex justify-end gap-2 pt-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setEditDoc(null), className: "px-3 py-1.5 rounded border border-inherit font-bold" }, t.cancel), /* @__PURE__ */ React.createElement("button", { type: "submit", className: "px-3 py-1.5 rounded bg-blue-600 text-white font-bold" }, isKm ? "\u179A\u1780\u17D2\u179F\u17B6\u1791\u17BB\u1780" : "Save"))));
-  const uploadModal = modal === "upload" && sectionEdit(activeTab) && /* @__PURE__ */ React.createElement(Modal, { title: t.uploadFile, onClose: () => setModal(null) }, /* @__PURE__ */ React.createElement("form", { onSubmit: uploadDocument, className: "space-y-3" }, /* @__PURE__ */ React.createElement(Field, { label: t.browse }, /* @__PURE__ */ React.createElement(
+  const editDocModal = editDoc && /* @__PURE__ */ React.createElement(Modal, { title: (isKm ? "\u1780\u17C2\u1794\u17D2\u179A\u17C2\u17AF\u1780\u179F\u17B6\u179A" : "Edit document") + ": " + editDoc.docNum, onClose: () => upPct === null && setEditDoc(null) }, /* @__PURE__ */ React.createElement("form", { onSubmit: saveEditDoc, className: "space-y-3" }, /* @__PURE__ */ React.createElement(Field, { label: "Document No." }, /* @__PURE__ */ React.createElement("input", { required: true, className: INPUT, value: editDoc.docNum, onChange: (e) => setEditDoc(__spreadProps(__spreadValues({}, editDoc), { docNum: e.target.value })) })), /* @__PURE__ */ React.createElement(Field, { label: isKm ? "\u1788\u17D2\u1798\u17C4\u17C7\u17AF\u1780\u179F\u17B6\u179A" : "Name" }, /* @__PURE__ */ React.createElement("input", { required: true, className: INPUT, value: editDoc.name, onChange: (e) => setEditDoc(__spreadProps(__spreadValues({}, editDoc), { name: e.target.value })) })), /* @__PURE__ */ React.createElement(Field, { label: t.status }, /* @__PURE__ */ React.createElement("select", { className: INPUT, value: editDoc.status, onChange: (e) => setEditDoc(__spreadProps(__spreadValues({}, editDoc), { status: e.target.value })) }, STATUSES.map((x) => /* @__PURE__ */ React.createElement("option", { key: x, value: x }, x)))), /* @__PURE__ */ React.createElement(Field, { label: isKm ? "\u1787\u17C6\u1793\u17BD\u179F\u17A0\u17D2\u179C\u17B6\u1799\u1790\u17D2\u1798\u17B8 (\u1798\u17B7\u1793\u1785\u17B6\u17C6\u1794\u17B6\u1785\u17CB)" : "Replace file (optional)" }, /* @__PURE__ */ React.createElement("input", { type: "file", className: INPUT, onChange: (e) => setEditDocFile(e.target.files[0] || null) })), upPct !== null && editDocFile && /* @__PURE__ */ React.createElement(UploadProgress, { pct: upPct, name: editDocFile.name, size: editDocFile.size, isKm }), /* @__PURE__ */ React.createElement("div", { className: "flex justify-end gap-2 pt-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", disabled: upPct !== null, onClick: () => setEditDoc(null), className: "px-3 py-1.5 rounded border border-inherit font-bold disabled:opacity-40" }, t.cancel), /* @__PURE__ */ React.createElement("button", { type: "submit", disabled: upPct !== null, className: "px-3 py-1.5 rounded bg-blue-600 text-white font-bold disabled:opacity-60" }, upPct !== null ? upPct + "%" : isKm ? "\u179A\u1780\u17D2\u179F\u17B6\u1791\u17BB\u1780" : "Save"))));
+  const uploadModal = modal === "upload" && sectionEdit(activeTab) && /* @__PURE__ */ React.createElement(Modal, { title: t.uploadFile, onClose: () => upPct === null && setModal(null) }, /* @__PURE__ */ React.createElement("form", { onSubmit: uploadDocument, className: "space-y-3" }, /* @__PURE__ */ React.createElement(Field, { label: t.browse }, /* @__PURE__ */ React.createElement(
     "input",
     {
       type: "file",
@@ -3006,7 +3114,7 @@ function App() {
       }
     },
     categories.map((c) => /* @__PURE__ */ React.createElement("option", { key: c.key, value: c.key }, isKm ? c.labelKm : c.label))
-  )), subFolderOptions.subFolders.length > 0 && /* @__PURE__ */ React.createElement(Field, { label: "Sub-Folder" }, /* @__PURE__ */ React.createElement("select", { value: newDoc.subFolder, className: INPUT, onChange: (e) => setNewDoc(__spreadProps(__spreadValues({}, newDoc), { subFolder: e.target.value })) }, subFolderOptions.subFolders.map((sub, i) => CUSTOM_SUBS_LIST.includes(sub) ? null : /* @__PURE__ */ React.createElement("option", { key: sub, value: sub }, isKm ? subFolderOptions.subFoldersKm[i] : sub)))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2" }, /* @__PURE__ */ React.createElement(Field, { label: "Format" }, /* @__PURE__ */ React.createElement("select", { value: newDoc.format, className: INPUT, onChange: (e) => setNewDoc(__spreadProps(__spreadValues({}, newDoc), { format: e.target.value })) }, FORMATS.map((f) => /* @__PURE__ */ React.createElement("option", { key: f }, f)))), /* @__PURE__ */ React.createElement(Field, { label: "Status" }, /* @__PURE__ */ React.createElement("select", { value: newDoc.status, className: INPUT, onChange: (e) => setNewDoc(__spreadProps(__spreadValues({}, newDoc), { status: e.target.value })) }, STATUSES.map((s) => /* @__PURE__ */ React.createElement("option", { key: s }, s))))), /* @__PURE__ */ React.createElement("div", { className: "flex justify-end gap-2 pt-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setModal(null), className: "px-3 py-1.5 rounded border border-inherit" }, t.cancel), /* @__PURE__ */ React.createElement("button", { type: "submit", className: "px-4 py-1.5 rounded bg-blue-600 text-white font-bold" }, t.submit))));
+  )), subFolderOptions.subFolders.length > 0 && /* @__PURE__ */ React.createElement(Field, { label: "Sub-Folder" }, /* @__PURE__ */ React.createElement("select", { value: newDoc.subFolder, className: INPUT, onChange: (e) => setNewDoc(__spreadProps(__spreadValues({}, newDoc), { subFolder: e.target.value })) }, subFolderOptions.subFolders.map((sub, i) => CUSTOM_SUBS_LIST.includes(sub) ? null : /* @__PURE__ */ React.createElement("option", { key: sub, value: sub }, isKm ? subFolderOptions.subFoldersKm[i] : sub)))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2" }, /* @__PURE__ */ React.createElement(Field, { label: "Format" }, /* @__PURE__ */ React.createElement("select", { value: newDoc.format, className: INPUT, onChange: (e) => setNewDoc(__spreadProps(__spreadValues({}, newDoc), { format: e.target.value })) }, FORMATS.map((f) => /* @__PURE__ */ React.createElement("option", { key: f }, f)))), /* @__PURE__ */ React.createElement(Field, { label: "Status" }, /* @__PURE__ */ React.createElement("select", { value: newDoc.status, className: INPUT, onChange: (e) => setNewDoc(__spreadProps(__spreadValues({}, newDoc), { status: e.target.value })) }, STATUSES.map((s) => /* @__PURE__ */ React.createElement("option", { key: s }, s))))), upPct !== null && newFile && /* @__PURE__ */ React.createElement(UploadProgress, { pct: upPct, name: newFile.name, size: newFile.size, isKm }), /* @__PURE__ */ React.createElement("div", { className: "flex justify-end gap-2 pt-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", disabled: upPct !== null, onClick: () => setModal(null), className: "px-3 py-1.5 rounded border border-inherit disabled:opacity-40" }, t.cancel), /* @__PURE__ */ React.createElement("button", { type: "submit", disabled: upPct !== null, className: "px-4 py-1.5 rounded bg-blue-600 text-white font-bold disabled:opacity-60" }, upPct !== null ? upPct + "%" : t.submit))));
   const editDashModal = modal === "editDash" && canEditData && editForm && /* @__PURE__ */ React.createElement(Modal, { title: t.editDashData, onClose: () => setModal(null), width: "max-w-xl" }, /* @__PURE__ */ React.createElement("form", { onSubmit: saveEditDash, className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement(Field, { label: isKm ? "Completion (%) \u2014 Auto \u1796\u17B8 S-Curve" : "Completion (%) \u2014 auto from S-Curve" }, (() => {
     const la = [...editForm.sCurve].reverse().find((d) => Number(d.actual) > 0);
     return /* @__PURE__ */ React.createElement("div", { className: `${INPUT} bg-slate-100 dark:bg-slate-900 font-bold text-emerald-600 dark:text-emerald-400` }, la ? `${la.actual}%  (${la.month})` : "0%");
