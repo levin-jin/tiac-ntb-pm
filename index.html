@@ -167,6 +167,7 @@ const ICONS = {
   Upload: [["path", { d: "M12 3v12" }], ["path", { d: "m17 8-5-5-5 5" }], ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }]],
   UserPlus: [["path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }], ["circle", { cx: "9", cy: "7", r: "4" }], ["line", { x1: "19", x2: "19", y1: "8", y2: "14" }], ["line", { x1: "22", x2: "16", y1: "11", y2: "11" }]],
   Users: [["path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }], ["path", { d: "M16 3.128a4 4 0 0 1 0 7.744" }], ["path", { d: "M22 21v-2a4 4 0 0 0-3-3.87" }], ["circle", { cx: "9", cy: "7", r: "4" }]],
+  Network: [["rect", { x: "16", y: "16", width: "6", height: "6", rx: "1" }], ["rect", { x: "2", y: "16", width: "6", height: "6", rx: "1" }], ["rect", { x: "9", y: "2", width: "6", height: "6", rx: "1" }], ["path", { d: "M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" }], ["path", { d: "M12 12V8" }]],
   Video: [["path", { d: "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" }], ["rect", { x: "2", y: "6", width: "14", height: "12", rx: "2" }]],
   X: [["path", { d: "M18 6 6 18" }], ["path", { d: "m6 6 12 12" }]]
 };
@@ -404,6 +405,14 @@ const categories = [
     icon: "Video",
     subFolders: ["Construction Meeting every week", "Minute Of Meeting", "Instruction From Line Manager"],
     subFoldersKm: ["\u1794\u17D2\u179A\u1787\u17BB\u17C6\u1780\u17B6\u179A\u178A\u17D2\u178B\u17B6\u1793\u1794\u17D2\u179A\u1785\u17B6\u17C6\u179F\u1794\u17D2\u178F\u17B6\u17A0\u17CD", "\u1780\u17C6\u178E\u178F\u17CB\u17A0\u17C1\u178F\u17BB\u1794\u17D2\u179A\u1787\u17BB\u17C6", "\u1780\u17B6\u179A\u178E\u17C2\u1793\u17B6\u17C6\u1796\u17B8\u1790\u17D2\u1793\u17B6\u1780\u17CB\u178A\u17B9\u1780\u1793\u17B6\u17C6"]
+  },
+  {
+    key: "catSOP",
+    label: "SOP & Org Chart",
+    labelKm: "SOP និងរចនាសម្ព័ន្ធអង្គភាព",
+    icon: "Network",
+    subFolders: ["SOP", "Organization Chart", "Roles & Responsibilities"],
+    subFoldersKm: ["នីតិវិធីប្រតិបត្តិស្តង់ដារ (SOP)", "រចនាសម្ព័ន្ធអង្គភាព", "តួនាទី និងភារកិច្ច"]
   }
 ];
 const initialDocuments = [
@@ -489,6 +498,7 @@ const INITIAL_PERMISSIONS = {
   catLeave: true,
   catWarehouse: true,
   catMeeting: true,
+  catSOP: true,
   canEdit: true
   // true = Staff អាចកែទិន្នន័យ Dashboard បាន (Admin កំណត់)
 };
