@@ -2434,7 +2434,48 @@ body{margin:0;background:#cbd5e1;color:#0f172a}
     } catch (e) {
     }
   };
+  const isIOS = typeof navigator !== "undefined" && (/iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const printViaFrame = () => {
+    const html = buildStandalone();
+    if (!html) return;
+    const old = document.getElementById("tia-print-frame");
+    if (old) old.remove();
+    const f = document.createElement("iframe");
+    f.id = "tia-print-frame";
+    f.setAttribute("aria-hidden", "true");
+    f.style.cssText = "position:fixed;right:0;bottom:0;width:" + Math.round(paperPx * zf) + "px;height:800px;border:0;opacity:0.01;pointer-events:none;z-index:-1";
+    document.body.appendChild(f);
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      try {
+        f.contentWindow.focus();
+        f.contentWindow.print();
+      } catch (e) {
+        openStandalone();
+      }
+    };
+    try {
+      const d = f.contentWindow.document;
+      d.open();
+      d.write(html);
+      d.close();
+      const imgs = Array.from(d.images || []).filter((im) => !im.complete);
+      const waits = imgs.map((im) => new Promise((ok) => {
+        im.onload = im.onerror = ok;
+      }));
+      const fonts = d.fonts && d.fonts.ready ? d.fonts.ready : Promise.resolve();
+      Promise.race([Promise.all([fonts, ...waits]), new Promise((ok) => setTimeout(ok, 3500))]).then(() => setTimeout(go, 150));
+    } catch (e) {
+      openStandalone();
+    }
+  };
   const doPrint = () => {
+    if (isIOS) {
+      printViaFrame();
+      return;
+    }
     if (mobile) {
       openStandalone();
       return;
@@ -2454,7 +2495,7 @@ body{margin:0;background:#cbd5e1;color:#0f172a}
   const mLabels = [["t", isKm ? "ខាងលើ" : "Top"], ["b", isKm ? "ខាងក្រោម" : "Bottom"], ["l", isKm ? "ឆ្វេង" : "Left"], ["r", isKm ? "ស្តាំ" : "Right"]];
   const marginRow = h("div", { className: "flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1" }, h("span", { className: "font-black text-[10px] text-slate-500 uppercase" }, isKm ? "គម្លាតគែមក្រដាស (mm)" : "Paper margins (mm)"), mLabels.map(([k, lb]) => h("label", { key: k, className: "flex items-center gap-1 font-bold text-slate-600" }, lb, h("input", { type: "number", min: 0, max: 40, step: 1, value: m[k], onChange: (e) => setMg(k, e.target.value), className: inp + " w-14 text-center" }))), h("span", { className: "flex items-center gap-1" }, MARGIN_PRESETS.map(([en, km, v]) => h("button", { key: en, onClick: () => setM(v), className: "px-2 py-1 rounded border border-slate-300 bg-white font-bold text-slate-600" }, isKm ? km : en))));
   const signRow = h("div", { className: "basis-full grid grid-cols-1 md:grid-cols-3 gap-2" }, SIGNER_ROLES.map(([k, en, km]) => h("div", { key: k, className: "flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1" }, h("span", { className: "font-black text-[10px] text-slate-500 uppercase shrink-0", style: { width: 66 } }, isKm ? km : en), h("input", { value: signers[k].name, onChange: (e) => updS(k, "name", e.target.value), placeholder: isKm ? "ឈ្មោះ" : "Name", className: inp + " flex-1" }), h("input", { value: signers[k].pos, onChange: (e) => updS(k, "pos", e.target.value), placeholder: isKm ? "តួនាទី" : "Position", className: inp, style: { width: 120 } }))));
-  const hintTxt = mobile ? isKm ? "លើទូរស័ព្ទ៖ ចុច Print នឹងបើកទំព័រថ្មី ➜ ចុចប៊ូតុង Print ➜ ជ្រើស Save as PDF" : "On phone: Print opens a print page \u2192 tap Print \u2192 choose Save as PDF" : isKm ? 'ក្នុងផ្ទាំង Print ជ្រើស Destination = "Save as PDF" ដើម្បីបាន File PDF។' : 'In the print dialog choose Destination = "Save as PDF" to get a PDF file.';
+  const hintTxt = isIOS ? isKm ? "លើ iPhone / iPad៖ ចុច Print ➜ នៅលើផ្ទាំង Print សូមចុច Share (ឬប្រើម្រាមដៃពង្រីក Preview) ➜ Save to Files ដើម្បីបាន PDF" : "On iPhone / iPad: tap Print \u2192 in the print sheet tap Share (or pinch out on the preview) \u2192 Save to Files to get the PDF. If nothing opens, use the \u{1F4C4} stand-alone page button under Settings." : mobile ? isKm ? "លើទូរស័ព្ទ៖ ចុច Print នឹងបើកទំព័រថ្មី ➜ ចុចប៊ូតុង Print ➜ ជ្រើស Save as PDF" : "On phone: Print opens a print page \u2192 tap Print \u2192 choose Save as PDF" : isKm ? 'ក្នុងផ្ទាំង Print ជ្រើស Destination = "Save as PDF" ដើម្បីបាន File PDF។' : 'In the print dialog choose Destination = "Save as PDF" to get a PDF file.';
   return ReactDOM.createPortal(
     h(
       "div",
@@ -2472,7 +2513,7 @@ body{margin:0;background:#cbd5e1;color:#0f172a}
         h("button", { onClick: () => setShowSet(!showSet), className: "px-3 py-1.5 rounded-md border border-slate-300 font-bold" }, "\u2699 ", isKm ? "កំណត់" : "Settings"),
         h("button", { onClick: doPrint, className: "px-4 py-1.5 rounded-md bg-blue-600 text-white font-bold flex items-center gap-1.5" }, h(Icon, { name: "Printer", size: 14 }), isKm ? "Print / រក្សាទុក PDF" : "Print / Save as PDF"),
         h("button", { onClick: onClose, className: "px-3 py-1.5 rounded-md border border-slate-300 font-bold" }, isKm ? "បិទ" : "Close"),
-        showSet && h(React.Fragment, null, h("div", { className: "basis-full" }, marginRow), signRow, toolbarRow, !mobile && h("button", { onClick: openStandalone, className: "px-2.5 py-1 rounded border border-slate-300 bg-white font-bold text-slate-600", title: isKm ? "បើកទំព័រ Print ដាច់ដោយឡែក (ប្រើបានលើទូរស័ព្ទ)" : "Open stand-alone print page (works on phones)" }, "\u{1F4C4} ", isKm ? "ទំព័រ Print ដាច់ដោយឡែក" : "Stand-alone print page")),
+        showSet && h(React.Fragment, null, h("div", { className: "basis-full" }, marginRow), signRow, toolbarRow, (!mobile || isIOS) && h("button", { onClick: openStandalone, className: "px-2.5 py-1 rounded border border-slate-300 bg-white font-bold text-slate-600", title: isKm ? "បើកទំព័រ Print ដាច់ដោយឡែក (ប្រើបានលើទូរស័ព្ទ)" : "Open stand-alone print page (works on phones)" }, "\u{1F4C4} ", isKm ? "ទំព័រ Print ដាច់ដោយឡែក" : "Stand-alone print page")),
         h("div", { className: "basis-full text-[10px] text-slate-500" }, hintTxt)
       ),
       h(
