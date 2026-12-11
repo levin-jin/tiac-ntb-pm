@@ -2132,6 +2132,25 @@ const bimLoadIfc = async () => {
   }
   throw last || new Error("web-ifc");
 };
+const bimBoundarySet = (geo) => {
+  const out = new Set();
+  if (!geo.index) return out;
+  const idx = geo.index.array;
+  if (idx.length > 6e5) return out;
+  const cnt = new Map();
+  for (let t = 0; t + 2 < idx.length; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const a = idx[t + e], b = idx[t + (e + 1) % 3];
+      const key = a < b ? a + "," + b : b + "," + a;
+      cnt.set(key, (cnt.get(key) || 0) + 1);
+    }
+  }
+  cnt.forEach((v, k) => {
+    if (v === 1) out.add(k);
+  });
+  return out;
+};
+const BIM_SNAP = { v: ["#16a34a", "Corner"], m: ["#9333ea", "Midpoint"], e: ["#2563eb", "Edge"], f: ["#f59e0b", "Face"] };
 function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getFile, canManage, onDelete }) {
   const h = React.createElement;
   const L = (en, km) => isKm ? km : en;
@@ -2153,6 +2172,11 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
   const [pending, setPending] = useState(false);
   const [ghost, setGhost] = useState(false);
   const [selColor, setSelColor] = useState("");
+  const [full, setFull] = useState(false);
+  const [sideOpen, setSideOpen] = useState(true);
+  const [snapOpts, setSnapOpts] = useState({ v: true, m: true, e: true });
+  const [pivotSel, setPivotSel] = useState(true);
+  const rootRef = useRef(null);
   const need = () => {
     S.current.need = true;
   };
@@ -2173,7 +2197,7 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
         const box = boxRef.current;
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
+        renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;z-index:0";
         box.appendChild(renderer.domElement);
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
@@ -2187,6 +2211,66 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
         scene.add(group);
         const marks = new THREE.Group();
         scene.add(marks);
+        const dom = renderer.domElement;
+        let down = null, lastTap = null, drag = null;
+        dom.addEventListener("pointerdown", (e) => {
+          down = [e.clientX, e.clientY];
+          box.focus({ preventScroll: true });
+          if (modeRef.current === "measure" && (e.pointerType !== "mouse" || e.button === 0)) {
+            const tg = pickMarker(e.clientX, e.clientY, e.pointerType);
+            if (tg) {
+              drag = tg;
+              down = null;
+              if (st.controls) st.controls.enabled = false;
+              try {
+                dom.setPointerCapture(e.pointerId);
+              } catch (er) {
+              }
+              e.preventDefault();
+            }
+          }
+        });
+        dom.addEventListener("pointermove", (e) => {
+          if (drag) {
+            const sn = snapAt(e.clientX, e.clientY, e.pointerType);
+            if (sn) {
+              applyPoint(drag, sn.p);
+              showSnap(sn);
+            }
+          } else if (modeRef.current === "measure" && e.pointerType === "mouse" && !e.buttons) {
+            const sn = snapAt(e.clientX, e.clientY, e.pointerType);
+            if (sn) showSnap(sn);
+            else hideSnap();
+          }
+        });
+        dom.addEventListener("pointerleave", () => {
+          if (!drag) hideSnap();
+        });
+        dom.addEventListener("pointercancel", () => {
+          drag = null;
+          down = null;
+          if (st.controls) st.controls.enabled = true;
+        });
+        dom.addEventListener("pointerup", (e) => {
+          if (drag) {
+            drag = null;
+            if (st.controls) st.controls.enabled = true;
+            hideSnap();
+            need();
+            return;
+          }
+          if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6 && (e.pointerType !== "mouse" || e.button === 0)) {
+            const now = Date.now();
+            if (modeRef.current === "select" && lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24) {
+              focusPoint(e.clientX, e.clientY);
+              lastTap = null;
+            } else {
+              lastTap = { t: now, x: e.clientX, y: e.clientY };
+              onPick(e.clientX, e.clientY, e.pointerType);
+            }
+          }
+          down = null;
+        });
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.12;
@@ -2197,7 +2281,7 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
         controls.mouseButtons = { LEFT: 0, MIDDLE: 1, RIGHT: 2 };
         controls.touches = { ONE: 0, TWO: 2 };
         controls.addEventListener("change", need);
-        Object.assign(st, { THREE, renderer, scene, camera, group, marks, controls, box, need: true, measObjs: {}, pend: null, wire: false, styles: { cls: {}, eid: {} }, clsVis: {}, hidden: new Set(), selEid: null, ghostEid: null, ovMats: new Map(), hlMat: new THREE.MeshLambertMaterial({ color: 16766720, side: THREE.DoubleSide }), ghostMat: new THREE.MeshLambertMaterial({ color: 10066329, side: THREE.DoubleSide, transparent: true, opacity: 0.1, depthWrite: false }), clip: new THREE.Plane(new THREE.Vector3(0, -1, 0), 0) });
+        Object.assign(st, { THREE, renderer, scene, camera, group, marks, controls, box, need: true, measObjs: {}, pend: null, wire: false, snapOpts: { v: true, m: true, e: true }, pivotSel: true, styles: { cls: {}, eid: {} }, clsVis: {}, hidden: new Set(), selEid: null, ghostEid: null, ovMats: new Map(), hlMat: new THREE.MeshLambertMaterial({ color: 16766720, side: THREE.DoubleSide }), ghostMat: new THREE.MeshLambertMaterial({ color: 10066329, side: THREE.DoubleSide, transparent: true, opacity: 0.1, depthWrite: false }), clip: new THREE.Plane(new THREE.Vector3(0, -1, 0), 0) });
         const resize = () => {
           const w = box.clientWidth, hh = box.clientHeight;
           if (!w || !hh) return;
@@ -2206,30 +2290,15 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
           camera.updateProjectionMatrix();
           need();
         };
+        const snapEl = document.createElement("div");
+        snapEl.style.cssText = "position:absolute;display:none;transform:translate(12px,-26px);color:#fff;font:700 10px sans-serif;padding:1px 6px;border-radius:5px;pointer-events:none;white-space:nowrap";
+        box.appendChild(snapEl);
+        st.snapEl = snapEl;
         resize();
         if (window.ResizeObserver) {
           ro = new ResizeObserver(resize);
           ro.observe(box);
         }
-        // click vs drag, double-click / double-tap to focus
-        let down = null, lastTap = null;
-        renderer.domElement.addEventListener("pointerdown", (e) => {
-          down = [e.clientX, e.clientY];
-          box.focus({ preventScroll: true });
-        });
-        renderer.domElement.addEventListener("pointerup", (e) => {
-          if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6 && (e.pointerType !== "mouse" || e.button === 0)) {
-            const now = Date.now();
-            if (modeRef.current === "select" && lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24) {
-              focusPoint(e.clientX, e.clientY);
-              lastTap = null;
-            } else {
-              lastTap = { t: now, x: e.clientX, y: e.clientY };
-              onPick(e.clientX, e.clientY);
-            }
-          }
-          down = null;
-        });
         box.addEventListener("keydown", (e) => {
           const k = e.key;
           if (k === "ArrowLeft") panBy(-1, 0);
@@ -2251,7 +2320,7 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
             const w = box.clientWidth, hh = box.clientHeight;
             const pxw = 2 * Math.tan(camera.fov * Math.PI / 360) / (hh || 1);
             marks.traverse((o) => {
-              if (o.userData.marker) o.scale.setScalar(camera.position.distanceTo(o.position) * pxw * MARK_PX);
+              if (o.userData.marker) o.scale.setScalar(camera.position.distanceTo(o.position) * pxw * (o.userData.px || MARK_PX));
             });
             renderer.render(scene, camera);
             Object.values(st.measObjs).forEach((m) => {
@@ -2260,6 +2329,12 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
               m.label.style.left = (v.x * 0.5 + 0.5) * w + "px";
               m.label.style.top = (-v.y * 0.5 + 0.5) * hh + "px";
             });
+            if (st.snapDot && st.snapDot.visible) {
+              v.copy(st.snapDot.position).project(camera);
+              st.snapEl.style.display = "block";
+              st.snapEl.style.left = (v.x * 0.5 + 0.5) * w + "px";
+              st.snapEl.style.top = (-v.y * 0.5 + 0.5) * hh + "px";
+            } else st.snapEl.style.display = "none";
           }
         };
         loop();
@@ -2283,6 +2358,7 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
           if (st.renderer.domElement.parentNode) st.renderer.domElement.parentNode.removeChild(st.renderer.domElement);
         }
         Object.values(st.measObjs || {}).forEach((m) => m.label.remove());
+        if (st.snapEl) st.snapEl.remove();
       } catch (e) {
       }
       Object.keys(st).forEach((k) => delete st[k]);
@@ -2295,6 +2371,74 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
     c.mouseButtons = { LEFT: nav === "pan" ? 2 : 0, MIDDLE: 1, RIGHT: nav === "pan" ? 0 : 2 };
     c.touches = { ONE: nav === "pan" ? 1 : 0, TWO: 2 };
   }, [nav, ready]);
+  const toggleFull = () => {
+    if (!full) {
+      setFull(true);
+      setSideOpen(window.innerWidth >= 1024);
+      try {
+        const r = rootRef.current;
+        const f = r.requestFullscreen || r.webkitRequestFullscreen;
+        if (f) {
+          const pr = f.call(r);
+          if (pr && pr.catch) pr.catch(() => {
+          });
+        }
+      } catch (e) {
+      }
+    } else {
+      setFull(false);
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+        else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (e) {
+      }
+    }
+  };
+  useEffect(() => {
+    const onFs = () => {
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) setFull(false);
+    };
+    document.addEventListener("fullscreenchange", onFs);
+    document.addEventListener("webkitfullscreenchange", onFs);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFs);
+      document.removeEventListener("webkitfullscreenchange", onFs);
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+      } catch (e) {
+      }
+    };
+  }, []);
+  useEffect(() => {
+    if (!full) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e) => {
+      if (e.key === "Escape") setFull(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [full]);
+  useEffect(() => {
+    const st = S.current;
+    if (st.camera) {
+      const t = setTimeout(() => {
+        if (st.renderer && st.box) {
+          const w = st.box.clientWidth, hh = st.box.clientHeight;
+          if (w && hh) {
+            st.renderer.setSize(w, hh, false);
+            st.camera.aspect = w / hh;
+            st.camera.updateProjectionMatrix();
+            st.need = true;
+          }
+        }
+      }, 80);
+      return () => clearTimeout(t);
+    }
+  }, [full, sideOpen]);
   const clearModel = () => {
     const st = S.current;
     if (!st.group) return;
@@ -2331,6 +2475,7 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
     st.pend = null;
     setPending(false);
     setMeasures([]);
+    hideSnap();
     need();
   };
   // ---- camera helpers ----
@@ -2674,31 +2819,135 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
     const hits = ray.intersectObjects(st.group.children.filter((m) => m.visible && (st.ghostEid == null || m.userData.eid === st.ghostEid)), false).filter((x) => !clipOn || st.clip.distanceToPoint(x.point) >= 0);
     return hits[0] || null;
   };
-  const onPick = (cx, cy) => {
+  const scr = (v) => {
+    const st = S.current;
+    const r = st.renderer.domElement.getBoundingClientRect();
+    const q = v.clone().project(st.camera);
+    return { x: (q.x * 0.5 + 0.5) * r.width + r.left, y: (-q.y * 0.5 + 0.5) * r.height + r.top };
+  };
+  const snapAt = (cx, cy, ptype) => {
     const st = S.current;
     const THREE = st.THREE;
+    const hit = rayHit(cx, cy);
+    if (!hit) return null;
+    const o = st.snapOpts;
+    const k = ptype === "touch" ? 1.8 : 1;
+    const mesh = hit.object, geo = mesh.geometry, pos = geo.attributes.position;
+    const ids = [hit.face.a, hit.face.b, hit.face.c];
+    const W = ids.map((i) => new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(mesh.matrixWorld));
+    const P = W.map(scr);
+    let best = null;
+    const consider = (p, type, d, lim, rank) => {
+      if (d <= lim * k && (!best || rank < best.rank || rank === best.rank && d < best.d)) best = { p, type, d, rank };
+    };
+    if (o.v) W.forEach((p, i) => consider(p, "v", Math.hypot(P[i].x - cx, P[i].y - cy), 14, 0));
+    if (o.m || o.e) {
+      if (!geo.userData.bset) geo.userData.bset = bimBoundarySet(geo);
+      [[0, 1], [1, 2], [2, 0]].forEach(([i, j]) => {
+        const a = ids[i], b = ids[j];
+        if (!geo.userData.bset.has(a < b ? a + "," + b : b + "," + a)) return;
+        if (o.m) {
+          const mid = W[i].clone().add(W[j]).multiplyScalar(0.5);
+          const q = scr(mid);
+          consider(mid, "m", Math.hypot(q.x - cx, q.y - cy), 12, 1);
+        }
+        if (o.e) {
+          const A = P[i], B = P[j];
+          const dx = B.x - A.x, dy = B.y - A.y;
+          const t = Math.max(0, Math.min(1, ((cx - A.x) * dx + (cy - A.y) * dy) / (dx * dx + dy * dy || 1)));
+          consider(W[i].clone().lerp(W[j], t), "e", Math.hypot(A.x + dx * t - cx, A.y + dy * t - cy), 10, 2);
+        }
+      });
+    }
+    return best ? { p: best.p.clone(), type: best.type } : { p: hit.point.clone(), type: "f" };
+  };
+  const showSnap = (sn) => {
+    const st = S.current;
+    if (!st.snapDot) {
+      st.snapDot = makeDot(sn.p, "snap");
+      st.snapDot.userData.px = 6;
+      st.snapDot.renderOrder = 12;
+      st.marks.add(st.snapDot);
+    }
+    const info = BIM_SNAP[sn.type];
+    st.snapDot.visible = true;
+    st.snapDot.position.copy(sn.p);
+    st.snapDot.material.color.set(info[0]);
+    st.snapEl.textContent = L(info[1], { v: "ជ្រុង", m: "ចំណុចកណ្តាល", e: "គែម", f: "ផ្ទៃ" }[sn.type]);
+    st.snapEl.style.background = info[0];
+    need();
+  };
+  const hideSnap = () => {
+    const st = S.current;
+    if (st.snapDot && st.snapDot.visible) {
+      st.snapDot.visible = false;
+      need();
+    }
+  };
+  const pickMarker = (cx, cy, ptype) => {
+    const st = S.current;
+    if (!st.camera) return null;
+    const lim = ptype === "touch" ? 30 : 14;
+    let best = null;
+    const test = (p, target) => {
+      const q = scr(p);
+      const d = Math.hypot(q.x - cx, q.y - cy);
+      if (d <= lim && (!best || d < best.d)) best = { d, target };
+    };
+    if (st.pend) test(st.pend, { kind: "pend" });
+    Object.keys(st.measObjs).forEach((id) => {
+      test(st.measObjs[id].a, { kind: "m", id, end: "a" });
+      test(st.measObjs[id].b, { kind: "m", id, end: "b" });
+    });
+    return best ? best.target : null;
+  };
+  const applyPoint = (t, p) => {
+    const st = S.current;
+    if (t.kind === "pend") {
+      st.pend.copy(p);
+      const dot = st.marks.getObjectByName("pend");
+      if (dot) dot.position.copy(p);
+    } else {
+      const m = st.measObjs[t.id];
+      if (!m) return;
+      m[t.end].copy(p);
+      m.dots[t.end === "a" ? 0 : 1].position.copy(p);
+      m.line.geometry.dispose();
+      m.line.geometry = new st.THREE.BufferGeometry().setFromPoints([m.a, m.b]);
+      const d = m.a.distanceTo(m.b);
+      m.label.textContent = fmtLen(d);
+      const v = { d, dx: Math.abs(m.a.x - m.b.x), dz: Math.abs(m.a.y - m.b.y), dy: Math.abs(m.a.z - m.b.z) };
+      setMeasures((ms) => ms.map((x) => x.id === t.id ? Object.assign({}, x, v) : x));
+    }
+    need();
+  };
+  const pivotTo = (eid) => {
+    const st = S.current;
+    const bb = new st.THREE.Box3();
+    st.group.children.forEach((m) => {
+      if (m.userData.eid === eid) bb.expandByObject(m);
+    });
+    if (bb.isEmpty()) return;
+    st.controls.target.copy(bb.getCenter(new st.THREE.Vector3()));
+    st.controls.update();
+    need();
+  };
+  const onPick = (cx, cy, ptype) => {
+    const st = S.current;
     const hit = rayHit(cx, cy);
     if (!hit) {
       if (modeRef.current === "select") highlight(null);
       return;
     }
     if (modeRef.current === "select") {
-      highlight(hit.object.userData.eid);
-      showProps(hit.object.userData.eid, hit.object.userData.cls);
+      const eid = hit.object.userData.eid;
+      highlight(eid);
+      showProps(eid, hit.object.userData.cls);
+      if (st.pivotSel) pivotTo(eid);
       return;
     }
-    let p = hit.point.clone();
-    const pos = hit.object.geometry.attributes.position;
-    let best = null, bd = st.camera.position.distanceTo(p) * 0.03;
-    [hit.face.a, hit.face.b, hit.face.c].forEach((i) => {
-      const q = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(hit.object.matrixWorld);
-      const dd = q.distanceTo(p);
-      if (dd < bd) {
-        bd = dd;
-        best = q;
-      }
-    });
-    if (best) p = best;
+    const sn = snapAt(cx, cy, ptype);
+    const p = sn ? sn.p : hit.point.clone();
     if (!st.pend) {
       st.pend = p;
       setPending(true);
@@ -2728,7 +2977,10 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
     const THREE = st.THREE;
     const id = Date.now() + "-" + Math.random().toString(36).slice(2, 6);
     const grp = new THREE.Group();
-    grp.add(makeDot(a), makeDot(b));
+    a = a.clone();
+    b = b.clone();
+    const dotA = makeDot(a), dotB = makeDot(b);
+    grp.add(dotA, dotB);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({ color: 14423100, depthTest: false }));
     line.renderOrder = 9;
     grp.add(line);
@@ -2740,7 +2992,7 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
     label.textContent = fmtLen(d);
     label.style.cssText = "position:absolute;transform:translate(-50%,-140%);background:#fff;color:#b91c1c;border:1px solid #dc2626;font:700 10px sans-serif;padding:1px 5px;border-radius:5px;pointer-events:none;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)";
     st.box.appendChild(label);
-    st.measObjs[id] = { a, b, grp, label };
+    st.measObjs[id] = { a, b, grp, label, line, dots: [dotA, dotB] };
     setMeasures((ms) => [...ms, { id, d, dx, dy, dz }]);
     need();
   };
@@ -2803,6 +3055,7 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
   const setM = (m) => {
     modeRef.current = m;
     setMode(m);
+    hideSnap();
     const st = S.current;
     if (st.pend) {
       st.pend = null;
@@ -2836,20 +3089,22 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
       setWireframe(w);
     }, className: btn(wire) }, L("Wireframe", "ស៊ុមខ្សែ")),
     h("button", { onClick: showAll, className: btn(false) }, L("Show all", "បង្ហាញទាំងអស់")),
+    h("button", { onClick: toggleFull, className: btn(full) }, full ? "\u2715 " + L("Exit full screen", "ចេញពីពេញអេក្រង់") : "\u26F6 " + L("Full screen", "ពេញអេក្រង់")),
     h("button", { onClick: clearMeasures, className: btn(false) }, L("Clear measures", "លុបការវាស់"))
   );
   const padBtn = "w-9 h-9 rounded-lg bg-white/90 dark:bg-slate-800/90 border border-slate-300 dark:border-[#444] shadow text-slate-700 dark:text-slate-100 text-base font-black flex items-center justify-center select-none active:bg-blue-100";
   const pad = ready && info && h(
     "div",
-    { className: "absolute right-2 bottom-2 flex items-end gap-2 select-none", style: { touchAction: "none" } },
+    { className: "absolute right-2 bottom-2 flex items-end gap-2 select-none", style: { touchAction: "none", zIndex: 5 } },
     h("div", { className: "grid grid-cols-3 gap-1" }, h("span", null), h("button", Object.assign({ className: padBtn, title: L("Move up", "រុញឡើង") }, hold(() => panBy(0, 1))), "\u25B2"), h("span", null), h("button", Object.assign({ className: padBtn, title: L("Move left", "រុញឆ្វេង") }, hold(() => panBy(-1, 0))), "\u25C0"), h("button", { className: padBtn, onClick: () => fit(), title: L("Fit model", "មើលទាំងមូល") }, "\u2302"), h("button", Object.assign({ className: padBtn, title: L("Move right", "រុញស្តាំ") }, hold(() => panBy(1, 0))), "\u25B6"), h("span", null), h("button", Object.assign({ className: padBtn, title: L("Move down", "រុញចុះ") }, hold(() => panBy(0, -1))), "\u25BC"), h("span", null)),
     h("div", { className: "grid grid-cols-2 gap-1" }, h("button", Object.assign({ className: padBtn, title: L("Zoom in", "ពង្រីក") }, hold(() => zoomBy(0.88))), "+"), h("button", Object.assign({ className: padBtn, title: L("Zoom out", "បង្រួម") }, hold(() => zoomBy(1.14))), "\u2212"), h("button", Object.assign({ className: padBtn, title: L("Rotate left", "បង្វិលឆ្វេង") }, hold(() => rotateBy(0.08, 0))), "\u21BA"), h("button", Object.assign({ className: padBtn, title: L("Rotate right", "បង្វិលស្តាំ") }, hold(() => rotateBy(-0.08, 0))), "\u21BB"), h("button", Object.assign({ className: padBtn, title: L("Tilt up", "ផ្អៀងឡើង") }, hold(() => rotateBy(0, -0.07))), "\u2912"), h("button", Object.assign({ className: padBtn, title: L("Tilt down", "ផ្អៀងចុះ") }, hold(() => rotateBy(0, 0.07))), "\u2913"))
   );
-  const overlay = (busy || err || !info) && h("div", { className: "absolute inset-0 flex items-center justify-center p-4 text-center pointer-events-none" }, h("div", { className: "max-w-md rounded-xl bg-white/90 dark:bg-slate-900/90 shadow p-4 text-xs pointer-events-auto" }, busy ? h("div", { className: "font-bold text-blue-700" }, busy) : err ? h("div", null, h("div", { className: "font-bold text-rose-600 mb-2" }, err), h("button", { onClick: () => ready ? setErr("") : setTryN(tryN + 1), className: btn(false) }, ready ? "OK" : L("Try again", "ព្យាយាមម្តងទៀត"))) : h("div", null, h("div", { className: "font-black text-sm mb-1" }, L("BIM Viewer", "កម្មវិធីមើល BIM")), h("div", { className: "text-slate-600 dark:text-slate-300" }, library.length ? L("Choose a model from the shared library on the right, or open an .ifc file from your device.", "ជ្រើសរើសម៉ូដែលពីបណ្ណាល័យរួមនៅខាងស្តាំ ឬបើកឯកសារ .ifc ពីឧបករណ៍របស់អ្នក។") : L("Open an .ifc file exported from Revit (File \u2192 Export \u2192 IFC), ArchiCAD or Tekla.", "បើកឯកសារ .ifc ដែលនាំចេញពី Revit (File \u2192 Export \u2192 IFC), ArchiCAD ឬ Tekla។")))));
+  const corner = ready && h("div", { className: "absolute right-2 top-2 flex gap-1.5", style: { zIndex: 6 } }, full && h("button", { onClick: () => setSideOpen(!sideOpen), className: padBtn + " !w-auto px-2.5 text-xs", title: L("Panel", "ផ្ទាំង") }, "\u2630 ", L("Panel", "ផ្ទាំង")), h("button", { onClick: toggleFull, className: padBtn, title: full ? L("Exit full screen", "ចេញពីពេញអេក្រង់") : L("Full screen", "ពេញអេក្រង់") }, full ? "\u2715" : "\u26F6"));
+  const overlay = (busy || err || !info) && h("div", { className: "absolute inset-0 flex items-center justify-center p-4 text-center pointer-events-none", style: { zIndex: 4 } }, h("div", { className: "max-w-md rounded-xl bg-white/90 dark:bg-slate-900/90 shadow p-4 text-xs pointer-events-auto" }, busy ? h("div", { className: "font-bold text-blue-700" }, busy) : err ? h("div", null, h("div", { className: "font-bold text-rose-600 mb-2" }, err), h("button", { onClick: () => ready ? setErr("") : setTryN(tryN + 1), className: btn(false) }, ready ? "OK" : L("Try again", "ព្យាយាមម្តងទៀត"))) : h("div", null, h("div", { className: "font-black text-sm mb-1" }, L("BIM Viewer", "កម្មវិធីមើល BIM")), h("div", { className: "text-slate-600 dark:text-slate-300" }, library.length ? L("Choose a model from the shared library on the right, or open an .ifc file from your device.", "ជ្រើសរើសម៉ូដែលពីបណ្ណាល័យរួមនៅខាងស្តាំ ឬបើកឯកសារ .ifc ពីឧបករណ៍របស់អ្នក។") : L("Open an .ifc file exported from Revit (File \u2192 Export \u2192 IFC), ArchiCAD or Tekla.", "បើកឯកសារ .ifc ដែលនាំចេញពី Revit (File \u2192 Export \u2192 IFC), ArchiCAD ឬ Tekla។")))));
   const libCard = h("div", { className: card }, h("div", { className: "font-bold uppercase mb-2" }, L("Shared model library", "បណ្ណាល័យម៉ូដែលរួម")), library.length ? h("div", { className: "space-y-1.5 max-h-52 overflow-auto" }, library.map((d) => h("div", { key: d.id, className: "flex items-center gap-2 border-b border-slate-200 dark:border-[#222] pb-1.5" }, h("div", { className: "min-w-0 flex-1" }, h("div", { className: "font-bold truncate", title: d.name }, d.name), h("div", { className: "text-[10px] text-slate-500" }, d.date, d.by ? " \u00B7 " + d.by : "", d.size ? " \u00B7 " + (d.size / 1048576).toFixed(1) + " MB" : "")), h("button", { onClick: () => openFromLibrary(d), disabled: !ready, className: "px-2.5 py-1 rounded bg-blue-600 text-white font-bold disabled:opacity-40" }, L("Open", "បើក")), canManage && canManage(d) && h("button", { onClick: () => onDelete(d.id), className: "text-slate-400 hover:text-rose-600", title: L("Delete", "លុប") }, "\uD83D\uDDD1")))) : h("div", { className: "text-slate-500" }, canEdit ? L("No models yet. Use Upload to library, so every user can open it.", "មិនទាន់មានម៉ូដែល។ ប្រើ ផ្ទុកឡើងបណ្ណាល័យ ដើម្បីអ្នកប្រើគ្រប់គ្នាអាចបើក។") : L("No models have been uploaded yet.", "មិនទាន់មានម៉ូដែលត្រូវបានផ្ទុកឡើងទេ។")));
   const side = h(
     "div",
-    { className: "space-y-3 lg:w-72 shrink-0 text-xs" },
+    { className: full ? "absolute top-2 left-2 bottom-2 z-20 w-72 max-w-[88%] overflow-auto space-y-3 p-2 rounded-xl bg-white/95 dark:bg-slate-900/95 shadow-xl border border-slate-300 dark:border-[#333] text-xs" : "space-y-3 lg:w-72 shrink-0 text-xs", style: full ? sideOpen ? { position: "absolute", top: 8, left: 8, bottom: 8, zIndex: 20, width: 288, maxWidth: "88%", overflow: "auto" } : { display: "none" } : void 0 },
     libCard,
     info && h("div", { className: card }, h("div", { className: "font-black break-all" }, info.name), h("div", { className: "text-slate-500" }, info.size, " \u00B7 ", info.elements, " ", L("elements", "ធាតុ"))),
     info && h("div", { className: card }, h("div", { className: "font-bold uppercase mb-2" }, L("Section cut (height)", "កាត់ផ្នែក (កម្ពស់)")), h("input", { type: "range", min: 0, max: 100, value: cut, className: "w-full", onChange: (e) => {
@@ -2857,16 +3112,24 @@ function BimViewer({ isKm, docs, setDocs, user, canEdit, hubType, saveFile, getF
       setCut(v);
       applyCut(v);
     } }), h("div", { className: "text-[10px] text-slate-500" }, cut >= 100 ? L("Off", "បិទ") : cut + "%")),
-    h("div", { className: card }, h("div", { className: "font-bold uppercase mb-2" }, L("Measurements", "ការវាស់"), mode === "measure" && h("span", { className: "ml-2 text-[10px] normal-case text-blue-600" }, pending ? L("Tap the 2nd point", "ចុចចំណុចទី២") : L("Tap the 1st point", "ចុចចំណុចទី១"))), measures.length ? h("div", { className: "space-y-1.5" }, measures.map((m, i) => h("div", { key: m.id, className: "flex items-start justify-between gap-2 border-b border-slate-200 dark:border-[#222] pb-1" }, h("div", null, h("div", { className: "font-black text-red-600" }, "#", i + 1, " ", fmtLen(m.d)), h("div", { className: "text-[10px] text-slate-500" }, "\u0394X ", fmtLen(m.dx), " \u00B7 \u0394Y ", fmtLen(m.dy), " \u00B7 \u0394Z ", fmtLen(m.dz))), h("button", { onClick: () => removeMeasure(m.id), className: "text-slate-400 hover:text-rose-600" }, "\u2715")))) : h("div", { className: "text-slate-500" }, L("Choose Measure, then tap two points on the model. Points snap to the nearest corner.", "ជ្រើស វាស់ រួចចុចពីរចំណុចលើម៉ូដែល។ ចំណុចនឹងជាប់ជ្រុងជិតបំផុត។"))),
-    sel && h("div", { className: card }, h("div", { className: "font-bold uppercase mb-2" }, L("Selected element", "ធាតុដែលបានជ្រើស")), h("div", { className: "flex flex-wrap items-center gap-1.5 mb-2" }, h("label", { className: "flex items-center gap-1 font-bold" }, L("Color", "ពណ៌"), h("input", { type: "color", value: selColor || (classes.find((c) => c.name === sel.cls) || {}).base || "#888888", onChange: (e) => setElColor(e.target.value), className: "w-8 h-6 p-0 border-0 bg-transparent" })), h("button", { onClick: () => zoomToEid(sel.eid), className: btn(false) + " !px-2 !py-1" }, L("Zoom to", "ពង្រីកទៅ")), h("button", { onClick: hideSel, className: btn(false) + " !px-2 !py-1" }, L("Hide", "លាក់")), h("button", { onClick: isolateSel, className: btn(ghost) + " !px-2 !py-1" }, L("Isolate", "បង្ហាញតែមួយ"))), h("div", { className: "max-h-60 overflow-auto space-y-0.5" }, sel.rows.map(([k, v], i) => h("div", { key: i, className: "flex gap-2" }, h("span", { className: "text-slate-500 shrink-0 max-w-[45%] break-words" }, k), h("span", { className: "font-bold break-all" }, v))))),
+    h("div", { className: card }, h("div", { className: "font-bold uppercase mb-2" }, L("Measurements", "ការវាស់"), mode === "measure" && h("span", { className: "ml-2 text-[10px] normal-case text-blue-600" }, pending ? L("Tap the 2nd point", "ចុចចំណុចទី២") : L("Tap the 1st point", "ចុចចំណុចទី១"))), h("div", { className: "flex flex-wrap gap-x-3 gap-y-1 mb-2" }, [["v", L("Corner", "ជ្រុង"), "#16a34a"], ["m", L("Midpoint", "ចំណុចកណ្តាល"), "#9333ea"], ["e", L("Edge", "គែម"), "#2563eb"]].map(([k, lb, col]) => h("label", { key: k, className: "flex items-center gap-1 font-bold" }, h("input", { type: "checkbox", checked: snapOpts[k], onChange: (e) => {
+      const nv = Object.assign({}, snapOpts, { [k]: e.target.checked });
+      setSnapOpts(nv);
+      S.current.snapOpts = nv;
+    } }), h("span", { style: { color: col } }, "\u25CF"), lb))), measures.length ? h("div", { className: "space-y-1.5" }, measures.map((m, i) => h("div", { key: m.id, className: "flex items-start justify-between gap-2 border-b border-slate-200 dark:border-[#222] pb-1" }, h("div", null, h("div", { className: "font-black text-red-600" }, "#", i + 1, " ", fmtLen(m.d)), h("div", { className: "text-[10px] text-slate-500" }, "\u0394X ", fmtLen(m.dx), " \u00B7 \u0394Y ", fmtLen(m.dy), " \u00B7 \u0394Z ", fmtLen(m.dz))), h("button", { onClick: () => removeMeasure(m.id), className: "text-slate-400 hover:text-rose-600" }, "\u2715")))) : h("div", { className: "text-slate-500" }, L("Choose Measure, then tap two points. They snap to corners, midpoints and edges (colored dot). Drag a red point to adjust it.", "ជ្រើស វាស់ រួចចុចពីរចំណុច។ ចំណុចនឹងជាប់ជ្រុង ចំណុចកណ្តាល និងគែម (ចំណុចពណ៌)។ អូសចំណុចក្រហមដើម្បីកែតម្រូវ។"))),
+    sel && h("div", { className: card }, h("div", { className: "font-bold uppercase mb-2" }, L("Selected element", "ធាតុដែលបានជ្រើស")), h("div", { className: "flex flex-wrap items-center gap-1.5 mb-2" }, h("label", { className: "flex items-center gap-1 font-bold" }, L("Color", "ពណ៌"), h("input", { type: "color", value: selColor || (classes.find((c) => c.name === sel.cls) || {}).base || "#888888", onChange: (e) => setElColor(e.target.value), className: "w-8 h-6 p-0 border-0 bg-transparent" })), h("button", { onClick: () => zoomToEid(sel.eid), className: btn(false) + " !px-2 !py-1" }, L("Zoom to", "ពង្រីកទៅ")), h("button", { onClick: hideSel, className: btn(false) + " !px-2 !py-1" }, L("Hide", "លាក់")), h("button", { onClick: isolateSel, className: btn(ghost) + " !px-2 !py-1" }, L("Isolate", "បង្ហាញតែមួយ"))), h("label", { className: "flex items-center gap-1.5 mb-2 font-bold" }, h("input", { type: "checkbox", checked: pivotSel, onChange: (e) => {
+      setPivotSel(e.target.checked);
+      S.current.pivotSel = e.target.checked;
+      if (e.target.checked) pivotTo(sel.eid);
+    } }), L("Rotate around this item", "បង្វិលជុំវិញធាតុនេះ")), h("div", { className: "max-h-60 overflow-auto space-y-0.5" }, sel.rows.map(([k, v], i) => h("div", { key: i, className: "flex gap-2" }, h("span", { className: "text-slate-500 shrink-0 max-w-[45%] break-words" }, k), h("span", { className: "font-bold break-all" }, v))))),
     classes.length > 0 && h("div", { className: card }, h("div", { className: "flex items-center justify-between mb-2" }, h("div", { className: "font-bold uppercase" }, L("Items by class", "ធាតុតាមប្រភេទ")), h("div", { className: "flex gap-1" }, h("button", { onClick: colorByClass, className: btn(false) + " !px-2 !py-1" }, L("Color by class", "ពណ៌តាមប្រភេទ")), h("button", { onClick: resetColors, className: btn(false) + " !px-2 !py-1" }, L("Original", "ដើម")))), h("div", { className: "text-[10px] text-slate-500 mb-1" }, L("Tick = show. Square = color. Slider = transparency.", "ធីក = បង្ហាញ។ ការ៉េ = ពណ៌។ រំកិល = តម្លាភាព។")), h("div", { className: "max-h-64 overflow-auto space-y-1" }, classes.map((c) => h("div", { key: c.name, className: "flex items-center gap-1.5" }, h("input", { type: "checkbox", checked: c.visible, onChange: (e) => toggleClass(c.name, e.target.checked) }), h("input", { type: "color", value: c.color || c.base, onChange: (e) => setClsStyle(c.name, { color: e.target.value }), className: "w-6 h-5 p-0 border-0 bg-transparent shrink-0" }), h("span", { className: "flex-1 truncate", title: c.name }, c.name), h("input", { type: "range", min: 5, max: 100, value: Math.round((c.opacity == null ? 1 : c.opacity) * 100), onChange: (e) => setClsStyle(c.name, { opacity: Number(e.target.value) / 100 }), className: "w-14", title: L("Transparency", "តម្លាភាព") }), h("span", { className: "text-slate-500 w-7 text-right" }, c.count)))))
   );
   return h(
     "div",
-    { className: "space-y-3" },
-    h("div", null, h("h3", { className: "text-base font-black uppercase" }, L("BIM Viewer (IFC)", "កម្មវិធីមើល BIM (IFC)")), h("p", { className: "text-[11px] text-slate-500 dark:text-slate-400" }, L("Move around: use the arrow pad in the corner (hold to repeat), or choose Rotate / Move for one finger or the left mouse button. Two fingers or the wheel zoom and pan; double-tap an item (Select mode) to fly to it. Units follow the model (m / mm).", "ធ្វើចលនា៖ ប្រើប៊ូតុងព្រួញនៅជ្រុង (ចុចជាប់ដើម្បីធ្វើម្តងទៀត) ឬជ្រើស បង្វិល / រុញ សម្រាប់ម្រាមដៃមួយ ឬកណ្តុរឆ្វេង។ ពីរម្រាមដៃ ឬកង់កណ្តុរ ពង្រីក និងរុញ; ចុចពីរដងលើធាតុ (ម៉ូដ ជ្រើសរើស) ដើម្បីទៅកាន់វា។"))),
+    { ref: rootRef, className: full ? "fixed inset-0 flex flex-col gap-2 p-3 overflow-hidden bg-white dark:bg-[#0b0b0b]" : "space-y-3", style: full ? { zIndex: 9999 } : void 0 },
+    h("div", { style: full ? { display: "none" } : void 0 }, h("h3", { className: "text-base font-black uppercase" }, L("BIM Viewer (IFC)", "កម្មវិធីមើល BIM (IFC)")), h("p", { className: "text-[11px] text-slate-500 dark:text-slate-400" }, L("Move around: use the arrow pad in the corner (hold to repeat), or choose Rotate / Move for one finger or the left mouse button. Two fingers or the wheel zoom and pan; tap an item (Select mode) and the view rotates around it; double-tap to fly to it. Units follow the model (m / mm).", "ធ្វើចលនា៖ ប្រើប៊ូតុងព្រួញនៅជ្រុង (ចុចជាប់ដើម្បីធ្វើម្តងទៀត) ឬជ្រើស បង្វិល / រុញ សម្រាប់ម្រាមដៃមួយ ឬកណ្តុរឆ្វេង។ ពីរម្រាមដៃ ឬកង់កណ្តុរ ពង្រីក និងរុញ; ចុចពីរដងលើធាតុ (ម៉ូដ ជ្រើសរើស) ដើម្បីទៅកាន់វា។"))),
     tools,
-    h("div", { className: "flex flex-col lg:flex-row gap-3" }, h("div", { ref: boxRef, tabIndex: 0, className: "relative flex-1 rounded-xl overflow-hidden border border-slate-300 dark:border-[#333] outline-none", style: { height: "68vh", minHeight: 420, background: "linear-gradient(#eef3fa,#c9d3e3)", touchAction: "none" } }, overlay, pad), side)
+    h("div", { className: full ? "relative flex-1 min-h-0" : "flex flex-col lg:flex-row gap-3" }, h("div", { ref: boxRef, tabIndex: 0, className: "relative flex-1 rounded-xl overflow-hidden border border-slate-300 dark:border-[#333] outline-none", style: full ? { position: "absolute", inset: 0, background: "linear-gradient(#eef3fa,#c9d3e3)", touchAction: "none" } : { height: "68vh", minHeight: 420, background: "linear-gradient(#eef3fa,#c9d3e3)", touchAction: "none" } }, overlay, pad, corner), side)
   );
 }
 
