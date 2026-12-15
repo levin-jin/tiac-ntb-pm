@@ -4039,12 +4039,16 @@ function StageProgressCard({ master, isKm, className = "" }) {
 
 function itemsOf(master) {
   const rows = msCompute(master, dbToday());
+  const today = dbToday();
   let grp = "";
   const out = [];
   rows.forEach((r) => {
     if (r.level === 0) { grp = r.name; return; }
     if (r.summary) return;
-    out.push({ id: r.id, no: r.no, name: r.name, group: grp, pct: r1(r.info.pct), exp: r1(r.info.exp), f: r.info.f });
+    const i = r.info;
+    /* plan % is only reliable when both dates are valid (start <= finish); otherwise unknown */
+    const exp = i.dur ? r1(i.exp) : i.f && today >= i.f ? 100 : null;
+    out.push({ id: r.id, no: r.no, name: r.name, group: grp, pct: r1(i.pct), exp, s: i.s, f: i.f, unit: r.unit || "", qtyPlan: r.qtyPlan, qtyActual: r.qtyActual });
   });
   return out;
 }
@@ -4094,18 +4098,29 @@ function ItemCompletionCard({ master, isKm, className = "" }) {
       dh("span", { className: "text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mr-1" }, L("Not yet complete", "Item មិនទាន់បញ្ចប់")),
       pill("open", L("All incomplete", "មិនទាន់បញ្ចប់ទាំងអស់") + " (" + open.length + ")"),
       pill("all", L("All items", "ទាំងអស់") + " (" + total + ")")),
-    dh("div", { className: "mt-2 space-y-1.5 max-h-64 overflow-y-auto pr-1" },
+    dh("div", { className: "mt-2 space-y-2 max-h-[30rem] overflow-y-auto pr-1" },
       shown.length === 0 && dh("div", { className: "text-xs text-slate-500 p-3 text-center" }, L("No items in this range.", "គ្មាន Item ក្នុងចន្លោះនេះ។")),
       shown.map((x) => {
-        const col = x.pct >= 100 ? "#059669" : x.pct <= 0 ? "#E11D48" : x.pct < x.exp - 15 ? "#E11D48" : x.pct < x.exp ? "#F59E0B" : "#059669";
-        return dh("div", { key: x.id, className: "flex items-center gap-2 p-1.5 rounded border border-slate-200/80 dark:border-[#222] bg-slate-50/60 dark:bg-slate-900/50 text-[11px]" },
-          dh("div", { className: "min-w-0 flex-1" },
-            dh("div", { className: "font-bold leading-snug break-words" }, x.no, " ", x.name),
-            dh("div", { className: "text-[10px] text-slate-500 dark:text-slate-400 truncate" }, x.group, x.f ? " · " + L("finish", "បញ្ចប់") + " " + dmy(isoOf(x.f)) : "")),
-          dh("div", { className: "w-20 shrink-0" }, dh(GradientBar, { percent: x.pct, colors: [col, col], height: "h-1.5", marker: x.exp })),
-          dh("span", { className: "w-10 text-right font-black tabular-nums shrink-0", style: { color: col } }, x.pct, "%"));
+        const hasPlan = x.exp != null;
+        const col = x.pct >= 100 ? "#059669" : !hasPlan ? (x.pct > 0 ? "#3B5BDB" : "#94A3B8") : x.pct <= 0 ? "#E11D48" : x.pct < x.exp - 15 ? "#E11D48" : x.pct < x.exp ? "#F59E0B" : "#059669";
+        const chip = (lb, v, c) => dh("span", { key: lb, className: "inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-[#141414] border border-slate-200/80 dark:border-[#222] text-[10px]" },
+          dh("span", { className: "font-bold text-slate-500 dark:text-slate-400" }, lb), dh("span", { className: "font-mono font-black tabular-nums", style: c ? { color: c } : void 0 }, v));
+        return dh("div", { key: x.id, className: "p-2.5 rounded-lg border border-slate-200/80 dark:border-[#222] bg-slate-50/60 dark:bg-slate-900/50 text-[11px] space-y-2" },
+          dh("div", { className: "flex items-start justify-between gap-3" },
+            dh("div", { className: "min-w-0 flex-1" },
+              dh("div", { className: "font-bold leading-snug break-words" }, x.no, " ", x.name),
+              dh("div", { className: "text-[10px] text-slate-500 dark:text-slate-400" }, x.group)),
+            dh("div", { className: "text-right shrink-0 leading-tight" },
+              dh("div", { className: "text-base font-black tabular-nums", style: { color: col } }, x.pct, "%"),
+              dh("div", { className: "text-[10px] text-slate-500 dark:text-slate-400", title: hasPlan ? "" : L("Plan % unavailable: start/finish date missing or invalid", "មិនអាចគណនា Plan % : ថ្ងៃចាប់ផ្តើម/បញ្ចប់ បាត់ ឬមិនត្រឹមត្រូវ") }, L("Plan", "ផែនការ"), " ", hasPlan ? x.exp + "%" : "\u2014"))),
+          dh(GradientBar, { percent: x.pct, colors: [col, col], height: "h-2", marker: hasPlan ? x.exp : null }),
+          dh("div", { className: "flex flex-wrap gap-1.5" },
+            chip(L("Start", "ចាប់ផ្តើម"), x.s ? dmy(isoOf(x.s)) : "\u2014"),
+            chip(L("Finish", "បញ្ចប់"), x.f ? dmy(isoOf(x.f)) : "\u2014"),
+            chip(L("Qty planning", "បរិមាណផែនការ"), qtyCell(x.qtyPlan, x.unit)),
+            chip(L("Qty actual", "បរិមាណជាក់ស្តែង"), qtyCell(x.qtyActual, x.unit), col)));
       })),
-    dh("div", { className: "mt-2 text-[10px] text-slate-500 dark:text-slate-400" }, L("Auto from Master Schedule (lowest-level items). Marker = planned % by date.", "ទាញស្វ័យប្រវត្តិពី Master Schedule (Item ថ្នាក់ទាបបំផុត)។ ចំណាំ = ផែនការ % តាមកាលបរិច្ឆេទ។")));
+    dh("div", { className: "mt-2 text-[10px] text-slate-500 dark:text-slate-400" }, L("Auto from Master Schedule (lowest-level items). Bar = actual %, black marker = planned % by date. Plan \u2014 = start/finish date missing or invalid.", "ទាញស្វ័យប្រវត្តិពី Master Schedule (Item ថ្នាក់ទាបបំផុត)។ បារ = % ជាក់ស្តែង, ចំណាំខ្មៅ = % ផែនការតាមកាលបរិច្ឆេទ។ Plan \u2014 = ថ្ងៃចាប់ផ្តើម/បញ្ចប់ បាត់ ឬមិនត្រឹមត្រូវ។")));
 }
 
 /* ---------- 3) Rain Record by month (hours + rain days) ---------- */
@@ -4361,9 +4376,9 @@ function ReportItems({ master, isKm }) {
     dh("div", { className: "avoid-break mb-2" }, dh(RTable, { head: ITEM_BUCKETS.map((b) => b.lab), align: ITEM_BUCKETS.map(() => "r"), rows: [counts.map((c, i) => dh("b", { key: i, style: { color: ITEM_BUCKETS[i].col } }, c))] })),
     dh("div", { className: "text-[9px] font-black uppercase mb-1", style: { color: "#1B2A4E" } }, L("Items not yet complete", "Item មិនទាន់បញ្ចប់"), " (", open.length, ")"),
     open.length > 0 ? dh(RTable, {
-      head: ["#", L("Item", "Item"), L("Stage", "ដំណាក់កាល"), L("Plan %", "ផែនការ %"), L("Actual %", "ជាក់ស្តែង %"), L("Finish", "បញ្ចប់")],
-      align: ["l", "l", "l", "r", "r", "l"],
-      rows: open.map((x) => [x.no, x.name, x.group, x.exp, dh("b", { key: "p", style: { color: x.pct <= 0 || x.pct < x.exp - 15 ? "#E11D48" : x.pct < x.exp ? "#D97706" : "#059669" } }, x.pct), x.f ? dmy(isoOf(x.f)) : ""])
+      head: ["#", L("Item", "Item"), L("Stage", "ដំណាក់កាល"), L("Start", "ចាប់ផ្តើម"), L("Finish", "បញ្ចប់"), L("Qty Planning", "បរិមាណផែនការ"), L("Qty Actual", "បរិមាណជាក់ស្តែង"), L("Plan %", "ផែនការ %"), L("Actual %", "ជាក់ស្តែង %")],
+      align: ["l", "l", "l", "l", "l", "r", "r", "r", "r"],
+      rows: open.map((x) => [x.no, x.name, x.group, x.s ? dmy(isoOf(x.s)) : "\u2014", x.f ? dmy(isoOf(x.f)) : "\u2014", qtyCell(x.qtyPlan, x.unit), qtyCell(x.qtyActual, x.unit), x.exp == null ? "\u2014" : x.exp, dh("b", { key: "p", style: { color: x.exp == null ? "#475569" : x.pct <= 0 || x.pct < x.exp - 15 ? "#E11D48" : x.pct < x.exp ? "#D97706" : "#059669" } }, x.pct)])
     }) : dh("div", { className: "text-[10px] text-slate-500" }, L("All items completed.", "Item ទាំងអស់បានបញ្ចប់។")));
 }
 function ReportRain({ startISO, endISO, manual, isKm }) {
