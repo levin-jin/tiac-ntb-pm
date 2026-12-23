@@ -5078,7 +5078,10 @@ document.head.append(h("link",{rel:"stylesheet",href:"https://fonts.googleapis.c
 .lg input:not([type=checkbox]){width:100%;border:0;border-bottom:1px solid #e6e8ef;padding:18px 4px;font-size:15px;outline:0;background:none;color:#0f1326}.lg input:focus{border-bottom-color:#6246ea!important}
 .ln{display:flex;justify-content:space-between;align-items:center;margin:14px 0 20px;font-size:13px;color:#646b7d}.lg .bg{width:100%;padding:15px;font-size:15px}.lg .gg{width:100%;padding:13px;border:1px solid #e6e8ef;border-radius:14px;font-weight:700}
 .or{text-align:center;color:#99a;margin:18px 0}.sm{text-align:center;font-size:13px;color:#646b7d;margin:16px 0 0}.lg .a{color:#6246ea;font-weight:700}
-@media(max-width:860px){.sh{grid-template-columns:minmax(0,1fr);padding:14px;border-radius:28px}.hero{display:none}.bx{padding:24px}}@media print{.lg{display:none}}`));
+@media(max-width:860px){.sh{grid-template-columns:minmax(0,1fr);padding:14px;border-radius:28px}.hero{display:none}.bx{padding:24px}}.wv{animation:wv linear infinite}@keyframes wv{to{transform:translateX(-816.8px)}}@media(prefers-reduced-motion:reduce){.wv{animation:none}}
+.lg .gg{display:flex;align-items:center;justify-content:center;gap:10px}
+@media(max-width:600px){.lg{padding:8px}.sh{border-width:4px;border-radius:22px;padding:10px;min-height:0;gap:14px}.hd{min-width:0;padding:10px;gap:8px;font-size:13px;white-space:nowrap}.mk{width:32px;height:32px;flex:none;font-size:11px}.lg .hd>.gr{display:none}.seg button{padding:5px 9px;font-size:12px}.bx{padding:20px}.bx h2{font-size:23px}.ln{flex-wrap:wrap;gap:8px}}
+@media print{.lg{display:none}}`));
 const TX={en:["Log in to continue","Create your account","Enter your email","Enter your password","Keep me signed in","Forgot password?","Login","Sign Up","Continue with Google","Organise every drawing, schedule","& report in one place","Drawings, method statements, schedules, requests and daily reports, shared only with your approved team.","Waiting for admin approval.","Use another account"],
 km:["ចូលគណនីដើម្បីបន្ត","បង្កើតគណនី","បញ្ចូលអ៊ីមែល","បញ្ចូលពាក្យសម្ងាត់","ចងចាំការចូល","ភ្លេចពាក្យសម្ងាត់?","ចូល","ចុះឈ្មោះ","បន្តជាមួយ Google","រៀបចំគំនូរ កាលវិភាគ","និងរបាយការណ៍ក្នុងកន្លែងតែមួយ","គំនូរ វិធីសាស្ត្រការងារ កាលវិភាគ សំណើ និងរបាយការណ៍ប្រចាំថ្ងៃ ចែករំលែកតែជាមួយក្រុមដែលបានអនុញ្ញាត។","កំពុងរង់ចាំ admin អនុញ្ញាត។","ប្តូរគណនី"]};
 let lang=get("tia-glang")==="km"?"km":"en",signup=false,role="",note="";
@@ -5091,17 +5094,17 @@ const submit=async()=>{if(!db)return;stay();const c={email:em.value.trim(),passw
 const T_=h("h2"),B=h("button",{class:"gr bg",onclick:submit}),G=h("button",{class:"gg",onclick:async()=>{stay();const r=await db.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});if(r.error)say(r.error.message)}});
 const keepT=h("span"),fg=h("button",{class:"a",onclick:async()=>{if(!em.value)return say("Enter your email first.");const r=await db.auth.resetPasswordForEmail(em.value.trim(),{redirectTo:location.origin+location.pathname});say(r.error?r.error.message:"Password reset email sent.")}});
 const msg=h("p",{class:"sm",role:"status"}),out=h("button",{class:"gr bg",onclick:async()=>{await db.auth.signOut();role="";note="";check()}});
-const form=h("div",{},em,pw,h("div",{class:"ln"},h("label",{},keep," ",keepT),fg),B,h("div",{class:"or"},"or"),G);
+const sw=h("button",{class:"a",style:"display:block;margin:14px auto 0",onclick:()=>mode()});const form=h("div",{},em,pw,h("div",{class:"ln"},h("label",{},keep," ",keepT),fg),B,h("div",{class:"or"},"or"),G,sw);
 pw.onkeydown=e=>{if(e.key==="Enter")submit()};
 const mode=()=>{signup=!signup;note="";paint()},up=h("button",{class:"gr",style:"padding:11px 22px",onclick:mode}),en=h("button",{onclick:()=>setL("en")},"EN"),km=h("button",{onclick:()=>setL("km")},"ខ្មែរ");
 const setL=l=>{lang=l;put("tia-glang",l);paint()};
 const h1=h("h1"),sub=h("p"),sh=h("div",{class:"sh"});
-let w="";[["#38bdf8","#7c5cf0",250,0],["#a78bfa","#d946ef",190,2],["#f0abfc","#fb923c",230,4]].forEach(([a,b,y,p],k)=>{w+=`<linearGradient id="wv${k}"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;for(let i=0;i<22;i++){let d="M";for(let x=0;x<=1320;x+=22)d+=`${x} ${(y+Math.sin(x/130+p)*(60+i*.4)+Math.sin(x/130+p+1.3)*(i-11)*4.5).toFixed(1)} `;w+=`<path d="${d}" fill="none" stroke="url(#wv${k})" stroke-width=".6" opacity=".75"/>`}});
+let w="";[["#38bdf8","#7c5cf0",250,0],["#a78bfa","#d946ef",190,2],["#f0abfc","#fb923c",230,4]].forEach(([a,b,y,p],k)=>{w+=`<linearGradient id="wv${k}"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;w+=`<g class="wv" style="animation-duration:${9+k*4}s">`;for(let i=0;i<22;i++){let d="M";for(let x=0;x<=2178;x+=22)d+=`${x} ${(y+Math.sin(x/130+p)*(60+i*.4)+Math.sin(x/130+p+1.3)*(i-11)*4.5).toFixed(1)} `;w+=`<path d="${d}" fill="none" stroke="url(#wv${k})" stroke-width=".6" opacity=".75"/>`}w+="</g>"});
 sh.innerHTML=`<svg viewBox="0 0 1320 420" preserveAspectRatio="none" aria-hidden="true">${w}</svg>`;
 sh.append(h("div",{class:"hd"},h("span",{class:"mk"},"TIA"),"T.I.A CONSTRUCTION",h("span",{class:"seg"},en,km),up),h("div",{class:"hero"},h1,sub),h("div",{class:"bx"},T_,form,out,msg));
 const gate=h("div",{class:"lg"},sh);document.body.append(gate);
 let user=null;
-function paint(){const s=TX[lang];T_.textContent=s[signup?1:0];em.placeholder=s[2];pw.placeholder=s[3];keepT.textContent=s[4];fg.textContent=s[5];B.textContent=s[signup?7:6];up.textContent=s[signup?6:7];G.textContent=s[8];out.textContent=s[13];
+function paint(){const s=TX[lang];T_.textContent=s[signup?1:0];em.placeholder=s[2];pw.placeholder=s[3];keepT.textContent=s[4];fg.textContent=s[5];B.textContent=s[signup?7:6];up.textContent=s[signup?6:7];G.innerHTML='<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.600l6.8-6.8C35.800 2.400 30.300 0 24 0 14.600 0 6.500 5.400 2.600 13.200l7.900 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.500c0-1.600-.100-3.100-.400-4.500H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6c4.500-4.200 7.200-10.400 7.200-17.700z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 010-9.200l-7.900-6.200a24 24 0 000 21.600l7.900-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';G.append(s[8]);sw.textContent=s[signup?6:7];sw.hidden=!!user;out.textContent=s[13];
  h1.replaceChildren(s[9],h("b",{},s[10]));sub.textContent=s[11];en.className=lang==="en"?"on":"";km.className=lang==="km"?"on":"";form.hidden=!!user;up.hidden=!!user;out.hidden=!user;msg.textContent=note||(user?s[12]:"")}
 async function check(){if(!db){say("Cannot reach the sign-in service. Check the internet and reload.");return}
  const{data}=await db.auth.getSession();user=data.session?.user||null;role="";
@@ -5137,33 +5140,94 @@ async function diagram(){const rows=(await load("tia-master")||[]).filter(r=>r.l
  box.append(h("h2",{},"Task sequence"),a," then ",b," ",h("button",{class:"p",onclick:()=>link(1)},"Link")," ",h("button",{onclick:()=>link(0)},"Unlink")," ",h("button",{onclick:()=>box.remove()},"Close"),h("p",{},"Red arrow: the first task finishes after the next one starts."),view);document.body.append(box);draw()}
 /* CAD + AI */
 let ents=[];
-function cad(){const box=h("div",{class:"x full"}),view=h("div",{style:"background:#1f2733;border-radius:12px;margin:10px 0"});
- const P=h("select",{},...["Gemini","Claude","ChatGPT"].map(n=>h("option",{},n))),K=h("input",{type:"password",placeholder:"Your API key"}),M=h("select",{}),F=h("input",{type:"file",accept:"image/*,.pdf"}),T=h("textarea",{rows:3,style:"width:100%;box-sizing:border-box",placeholder:"Describe the drawing, with sizes in mm"}),C=h("input",{style:"width:100%;box-sizing:border-box",placeholder:"Command: wall x1 y1 x2 y2 thick | column x y width depth | door x y width | circle x y r | text x y words"});
+const L=(a,b,c,d,l="0")=>({t:"L",p:[a,b,c,d],l});
+function readDXF(txt){const q=txt.split(/\r?\n/),g=[];for(let i=0;i+1<q.length;i+=2)g.push([+q[i],q[i+1].trim()]);
+ const items=[],blocks={};let sec="",cur=null,blk=null,poly=null,skip=0;
+ for(const[c,v]of g){if(c===0){cur={type:v,v:[]};if(v==="SECTION"||v==="ENDSEC"){sec="";continue}
+   if(v==="BLOCK"){blk=cur;cur.items=[];continue}if(v==="ENDBLK"){blk=null;continue}
+   if(v==="VERTEX"&&poly){poly.v.push([0,"VTX"]);cur=poly;continue}if(v==="SEQEND"){poly=null;continue}
+   if(sec==="ENTITIES"||blk){(blk?blk.items:items).push(cur);if(v==="POLYLINE")poly=cur}continue}
+  if(!cur)continue;if(cur.type==="SECTION"&&c===2)sec=v;else{cur.v.push([c,v]);if(cur.type==="BLOCK"&&c===2)blocks[v]=cur}}
+ const out=[];
+ const conv=(e,m,depth,pl)=>{const f=(c,d=0)=>{const x=e.v.find(a=>a[0]===c);return x?+x[1]:d},str=c=>e.v.find(a=>a[0]===c)?.[1]||"";
+  const l=str(8)==="0"&&pl?pl:str(8)||"0",P=(x,y)=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]],k=Math.hypot(m[0],m[1]),rot=Math.atan2(m[1],m[0])*180/Math.PI,mir=m[0]*m[3]-m[1]*m[2]<0;
+  if(e.type==="LINE")out.push(L(...P(f(10),f(20)),...P(f(11),f(21)),l));
+  else if(e.type==="LWPOLYLINE"||e.type==="POLYLINE"){const pts=[];let x=null,on=e.type==="LWPOLYLINE";for(const[c,v]of e.v){if(v==="VTX")on=true;if(!on)continue;if(c===10)x=+v;if(c===20&&x!==null){pts.push(P(x,+v));x=null}}
+   if(f(70)&1&&pts.length)pts.push(pts[0]);for(let i=1;i<pts.length;i++)out.push(L(...pts[i-1],...pts[i],l))}
+  else if(e.type==="CIRCLE")out.push({t:"C",p:[...P(f(10),f(20)),f(40)*k],l});
+  else if(e.type==="ARC"){let a=f(50),b=f(51);if(mir)[a,b]=[-b,-a];out.push({t:"A",p:[...P(f(10),f(20)),f(40)*k,a+rot,b+rot],l})}
+  else if(e.type==="TEXT"||e.type==="MTEXT")out.push({t:"T",p:[...P(f(10),f(20)),f(40,2.5)*k],s:str(1).replace(/\\P/g," ").replace(/\\[A-Za-z][^;]*;|[{}]/g,""),l});
+  else if((e.type==="INSERT"||e.type==="DIMENSION")&&blocks[str(2)]&&depth<6){const bl=blocks[str(2)],bv=c=>+(bl.v.find(a=>a[0]===c)?.[1]||0);
+   let n=m;if(e.type==="INSERT"){const t=f(50)*Math.PI/180,sx=f(41,1),sy=f(42,1),a=Math.cos(t)*sx,b=Math.sin(t)*sx,c=-Math.sin(t)*sy,d=Math.cos(t)*sy,X=f(10)-a*bv(10)-c*bv(20),Y=f(20)-b*bv(10)-d*bv(20),o=P(X,Y);
+    n=[m[0]*a+m[2]*b,m[1]*a+m[3]*b,m[0]*c+m[2]*d,m[1]*c+m[3]*d,o[0],o[1]]}
+   bl.items.forEach(i=>conv(i,n,depth+1,l))}
+  else skip++};
+ items.forEach(e=>conv(e,[1,0,0,1,0,0],0));return{out,skip}}
+function cad(){
+ document.getElementById("cadcss")||document.head.append(h("style",{id:"cadcss"},`.cd{position:fixed;inset:0;z-index:10000;background:#212830;color:#dfe5ee;display:flex;flex-direction:column;outline:0}.cd .rb{display:flex;flex-wrap:wrap;gap:4px;padding:6px;background:#3b4453;align-items:center}.cd button,.cd select,.cd input,.cd textarea{background:#2b323d;color:#dfe5ee;border:1px solid #56617a;border-radius:4px;padding:5px 9px}.cd .on{background:#1d6fd6}.cd .md{flex:1;display:flex;min-height:0}.cd canvas{flex:1;min-width:0;cursor:crosshair;touch-action:none}.cd .sd{width:240px;overflow:auto;padding:8px;background:#2b323d;display:flex;flex-direction:column;gap:6px}.cd [hidden]{display:none}.cd .st{font:12px monospace;padding:4px 8px;background:#3b4453}`));
+ const cv=h("canvas"),g=cv.getContext("2d"),C=h("input",{style:"width:100%;box-sizing:border-box;border-radius:0",placeholder:"Command: L, REC, C, T, DIM, M, CO, E, Z  |  wall x1 y1 x2 y2 t · door x y w · column x y w d"}),st=h("div",{class:"st"}),layers=h("div");
+ const P=h("select",{},...["Gemini","Claude","ChatGPT"].map(n=>h("option",{},n))),K=h("input",{type:"password",placeholder:"Your API key"}),M=h("select",{}),F=h("input",{type:"file",accept:"image/*,.pdf"}),T=h("textarea",{rows:5,placeholder:"Describe the drawing, sizes in mm"});
  const hd=()=>P.value==="Claude"?{"x-api-key":K.value,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true","content-type":"application/json"}:P.value==="Gemini"?{"x-goog-api-key":K.value,"content-type":"application/json"}:{authorization:"Bearer "+K.value,"content-type":"application/json"};
  const base={Gemini:"https://generativelanguage.googleapis.com/v1beta/",Claude:"https://api.anthropic.com/v1/",ChatGPT:"https://api.openai.com/v1/"};
  const call=async(u,body)=>{const r=await fetch(base[P.value]+u,{headers:hd(),...(body&&{method:"POST",body:JSON.stringify(body)})}),j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);return j};
  P.onchange=()=>{K.value=get("tia-key-"+P.value);M.replaceChildren()};P.onchange();
  const models=async()=>{try{put("tia-key-"+P.value,K.value);const j=await call("models");M.replaceChildren(...(j.models||j.data).map(m=>h("option",{},(m.name||m.id).replace("models/",""))))}catch(e){alert(e.message)}};
- const L=(a,b,c,d)=>({t:"L",p:[a,b,c,d]}),R=(x,y,w,d)=>[L(x,y,x+w,y),L(x+w,y,x+w,y+d),L(x+w,y+d,x,y+d),L(x,y+d,x,y)];
- function draw(){const pts=ents.flatMap(e=>e.t==="L"?[[e.p[0],e.p[1]],[e.p[2],e.p[3]]]:[[e.p[0],e.p[1]]]);const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
-  const x=Math.min(0,...xs)-500,y=Math.min(0,...ys)-500,w=Math.max(5000,...xs)+500-x,H=Math.max(3000,...ys)+500-y,f=Y=>2*y+H-Y;
-  view.innerHTML=`<svg viewBox="${x} ${y} ${w} ${H}" width="100%" height="420" stroke="#fff" fill="none">`+ents.map(e=>{const p=e.p;return e.t==="L"?`<line x1="${p[0]}" y1="${f(p[1])}" x2="${p[2]}" y2="${f(p[3])}" vector-effect="non-scaling-stroke"/>`:e.t==="C"?`<circle cx="${p[0]}" cy="${f(p[1])}" r="${p[2]}" vector-effect="non-scaling-stroke"/>`:`<text x="${p[0]}" y="${f(p[1])}" font-size="${w/60}" fill="#ffd43b" stroke="none">${String(e.s).replace(/[<&]/g,"")}</text>`}).join("")+"</svg>"}
- function cmd(){const[c,...v]=C.value.trim().split(/\s+/),n=v.map(Number),need={wall:5,column:4,door:3,circle:3,text:2}[c];if(!need||n.slice(0,need).some(isNaN)||v.length<need)return alert("Check the command and its numbers.");
-  const[x,y,a,b,t]=n;if(c==="wall"){const d=Math.hypot(a-x,b-y)||1,i=-(b-y)/d*t/2,j=(a-x)/d*t/2;ents.push(L(x+i,y+j,a+i,b+j),L(x-i,y-j,a-i,b-j),L(x+i,y+j,x-i,y-j),L(a+i,b+j,a-i,b-j))}
-  if(c==="column")ents.push(...R(x,y,a,b));if(c==="circle")ents.push({t:"C",p:[x,y,a]});if(c==="text")ents.push({t:"T",p:[x,y],s:v.slice(2).join(" ")});
-  if(c==="door"){ents.push(L(x,y,x,y+a));for(let k=0;k<12;k++){const q=k*Math.PI/24,r=q+Math.PI/24;ents.push(L(x+a*Math.cos(q),y+a*Math.sin(q),x+a*Math.cos(r),y+a*Math.sin(r)))}}C.value="";draw()}
- C.onkeydown=e=>{if(e.key==="Enter")cmd()};
+ 
+ let v={x:100,y:500,k:.1},tool="select",pts=[],sel=new Set(),m=[0,0],undo=[],redo=[],ortho=false,pan=null;const off=new Set();
+ const S=(x,y)=>[v.x+x*v.k,v.y-y*v.k],W=(x,y)=>[(x-v.x)/v.k,(v.y-y)/v.k];
+ const save_=()=>{undo.push(JSON.stringify(ents));if(undo.length>30)undo.shift();redo=[];sel.clear()};
+ const hist=(from,to)=>{if(from.length){to.push(JSON.stringify(ents));ents=JSON.parse(from.pop());sel.clear();draw()}};
+ const ends=e=>e.t==="L"?[[e.p[0],e.p[1]],[e.p[2],e.p[3]]]:[[e.p[0],e.p[1]]];
+ function fit(){let a=1/0,b=1/0,c=-1/0,d=-1/0;ents.forEach(e=>{const r=e.t==="C"||e.t==="A"?e.p[2]:0;ends(e).forEach(([x,y])=>{a=Math.min(a,x-r);b=Math.min(b,y-r);c=Math.max(c,x+r);d=Math.max(d,y+r)})});
+  if(a>c)[a,b,c,d]=[0,0,10000,6000];v.k=.9*Math.min(cv.width/(c-a||1),cv.height/(d-b||1));v.x=cv.width/2-(a+c)/2*v.k;v.y=cv.height/2+(b+d)/2*v.k;list();draw()}
+ function list(){layers.replaceChildren(...[...new Set(ents.map(e=>e.l||"0"))].map(n=>{const c=h("input",{type:"checkbox",onchange:()=>{c.checked?off.delete(n):off.add(n);sel.clear();draw()}});c.checked=!off.has(n);return h("label",{style:"display:block"},c," "+n)}))}
+ const one=(e,col)=>{const p=e.p;g.strokeStyle=g.fillStyle=col;g.beginPath();if(e.t==="L"){g.moveTo(...S(p[0],p[1]));g.lineTo(...S(p[2],p[3]))}else if(e.t==="T"){g.font=Math.max(2,(p[2]||150)*v.k)+"px sans-serif";g.fillText(e.s,...S(p[0],p[1]));return}else{const a=e.t==="A"?-p[3]*Math.PI/180:0,b=e.t==="A"?-p[4]*Math.PI/180:7;g.arc(...S(p[0],p[1]),p[2]*v.k,a,b,e.t==="A")}g.stroke()};
+ function draw(){g.clearRect(0,0,cv.width,cv.height);let s=100;while(s*v.k<20)s*=10;g.strokeStyle="#2e3744";g.beginPath();for(let x=v.x%(s*v.k);x<cv.width;x+=s*v.k){g.moveTo(x,0);g.lineTo(x,cv.height)}for(let y=v.y%(s*v.k);y<cv.height;y+=s*v.k){g.moveTo(0,y);g.lineTo(cv.width,y)}g.stroke();
+  ents.forEach((e,i)=>off.has(e.l||"0")||one(e,sel.has(i)?"#4dabf7":e.t==="T"?"#ffd43b":"#fff"));
+  if(pts.length){const a=pts[0];if(tool==="circle")one({t:"C",p:[...a,Math.hypot(m[0]-a[0],m[1]-a[1])]},"#69db7c");else one(L(...a,...m),"#69db7c")}
+  st.textContent=`${m[0].toFixed(0)}, ${m[1].toFixed(0)} mm | ${tool.toUpperCase()} | ORTHO ${ortho?"ON":"OFF"} (F8) | ${sel.size} selected | ${ents.length} objects`}
+ const point=ev=>{let[x,y]=W(ev.offsetX,ev.offsetY),best=10/v.k;ents.forEach(e=>!off.has(e.l||"0")&&ends(e).forEach(q=>{const d=Math.hypot(q[0]-ev.offsetX/v.k+v.x/v.k,q[1]-(v.y-ev.offsetY)/v.k);if(d<best){best=d;[x,y]=q}}));
+  if(ortho&&pts.length)Math.abs(x-pts[0][0])>Math.abs(y-pts[0][1])?y=pts[0][1]:x=pts[0][0];return[x,y]};
+ const dist=(e,[x,y])=>{const p=e.p;if(e.t==="L"){const a=p[2]-p[0],b=p[3]-p[1],t=Math.max(0,Math.min(1,((x-p[0])*a+(y-p[1])*b)/(a*a+b*b||1)));return Math.hypot(x-p[0]-t*a,y-p[1]-t*b)}const d=Math.hypot(x-p[0],y-p[1]);return e.t==="T"?d:Math.abs(d-p[2])};
+ function click(q){if(tool==="select"){const i=ents.findIndex(e=>!off.has(e.l||"0")&&dist(e,q)<8/v.k);if(i<0)sel.clear();else sel.has(i)?sel.delete(i):sel.add(i);return}
+  if(tool==="text"){const s=prompt("Text");if(s){save_();ents.push({t:"T",p:[...q,200],s,l:"TEXT"});list()}return}
+  if(!pts.length){pts=[q];return}const[x,y]=pts[0],[X,Y]=q;
+  if(tool==="move"||tool==="copy"){const ids=[...sel];save_();ids.forEach(i=>{const e=JSON.parse(JSON.stringify(ents[i]));e.p[0]+=X-x;e.p[1]+=Y-y;if(e.t==="L"){e.p[2]+=X-x;e.p[3]+=Y-y}tool==="move"?ents[i]=e:ents.push(e)});pts=[];setT("select");return}
+  save_();if(tool==="line"){ents.push(L(x,y,X,Y));pts=[q]}else{if(tool==="rect")ents.push(L(x,y,X,y),L(X,y,X,Y),L(X,Y,x,Y),L(x,Y,x,y));if(tool==="circle")ents.push({t:"C",p:[x,y,Math.hypot(X-x,Y-y)],l:"0"});
+   if(tool==="dim")ents.push(L(x,y,X,Y,"DIM"),{t:"T",p:[(x+X)/2,(y+Y)/2,200],s:Math.hypot(X-x,Y-y).toFixed(0),l:"DIM"});pts=[]}list()}
+ const tools={select:"Select",line:"Line",rect:"Rectangle",circle:"Circle",text:"Text",dim:"Dimension",move:"Move",copy:"Copy"},btn={};
+ const setT=t=>{if((t==="move"||t==="copy")&&!sel.size)return alert("Select objects first.");tool=t;pts=[];for(const n in btn)btn[n].className=n===t?"on":"";draw()};
+ const erase=()=>{const ids=sel.size&&new Set(sel);if(!ids)return;save_();ents=ents.filter((e,i)=>!ids.has(i));list();draw()};
+ function cmd(){const[c,...w]=C.value.trim().toLowerCase().split(/\s+/),n=w.map(Number);C.value="";const al={l:"line",rec:"rect",c:"circle",t:"text",dim:"dim",m:"move",co:"copy"};
+  if(al[c]&&!w.length)return setT(al[c]);if(c==="e")return erase();if(c==="z")return fit();
+  const need={wall:5,door:3,column:4}[c];if(!need||w.length<need||n.some(isNaN))return alert("Unknown command or wrong numbers.");const[x,y,a,b,t]=n;save_();
+  if(c==="wall"){const d=Math.hypot(a-x,b-y)||1,i=-(b-y)/d*t/2,j=(a-x)/d*t/2;ents.push(L(x+i,y+j,a+i,b+j,"WALL"),L(x-i,y-j,a-i,b-j,"WALL"),L(x+i,y+j,x-i,y-j,"WALL"),L(a+i,b+j,a-i,b-j,"WALL"))}
+  if(c==="column")ents.push(L(x,y,x+a,y,"COL"),L(x+a,y,x+a,y+b,"COL"),L(x+a,y+b,x,y+b,"COL"),L(x,y+b,x,y,"COL"));
+  if(c==="door")ents.push(L(x,y,x,y+a,"DOOR"),{t:"A",p:[x,y,a,0,90],l:"DOOR"});list();draw()}
  const gen=h("button",{class:"p"},"Create drawing");gen.onclick=async()=>{if(!M.value)return alert("Enter your key, then press Load models.");gen.disabled=true;gen.textContent="Drawing…";try{
   const sys='Draw a 2D construction drawing in mm. Reply with JSON only: {"e":[{"t":"L","p":[x1,y1,x2,y2]},{"t":"C","p":[cx,cy,r]},{"t":"T","p":[x,y],"s":"label"}]}. Include dimension lines with labels. Request: '+T.value;
   const f=F.files[0],url=f&&await new Promise(r=>{const q=new FileReader();q.onload=()=>r(q.result);q.readAsDataURL(f)}),data=url&&url.split(",")[1],pdf=f?.type==="application/pdf";let j,s;
   if(P.value==="Gemini"){j=await call(`models/${M.value}:generateContent`,{contents:[{parts:[{text:sys},...(f?[{inline_data:{mime_type:f.type,data}}]:[])]}]});s=j.candidates[0].content.parts.map(p=>p.text||"").join("")}
   else if(P.value==="Claude"){j=await call("messages",{model:M.value,max_tokens:16000,messages:[{role:"user",content:[...(f?[{type:pdf?"document":"image",source:{type:"base64",media_type:f.type,data}}]:[]),{type:"text",text:sys}]}]});s=j.content.map(p=>p.text||"").join("")}
   else{j=await call("chat/completions",{model:M.value,messages:[{role:"user",content:[{type:"text",text:sys},...(f?[pdf?{type:"file",file:{filename:f.name,file_data:url}}:{type:"image_url",image_url:{url}}]:[])]}]});s=j.choices[0].message.content}
-  ents=JSON.parse(s.slice(s.indexOf("{"),s.lastIndexOf("}")+1)).e.filter(e=>"LCT".includes(e.t)&&e.p.every(Number.isFinite));draw()
+  save_();ents=JSON.parse(s.slice(s.indexOf("{"),s.lastIndexOf("}")+1)).e.filter(e=>"LCT".includes(e.t)&&e.p.every(Number.isFinite));fit()
  }catch(e){alert("Could not create the drawing: "+e.message)}gen.disabled=false;gen.textContent="Create drawing"};
- const dxf=()=>{let d="0\nSECTION\n2\nENTITIES\n";ents.forEach(e=>{const p=e.p;d+=e.t==="L"?`0\nLINE\n8\nAI\n10\n${p[0]}\n20\n${p[1]}\n11\n${p[2]}\n21\n${p[3]}\n`:e.t==="C"?`0\nCIRCLE\n8\nAI\n10\n${p[0]}\n20\n${p[1]}\n40\n${p[2]}\n`:`0\nTEXT\n8\nTEXT\n10\n${p[0]}\n20\n${p[1]}\n40\n150\n1\n${String(e.s).replace(/\n/g," ")}\n`});
+ 
+ const open_=h("input",{type:"file",accept:".dxf,.dwg",hidden:""});open_.onchange=async()=>{const f=open_.files[0];if(!f)return;open_.value="";
+  const txt=await f.text();if(/\.dwg$/i.test(f.name)||txt.startsWith("AutoCAD Binary"))return alert("In AutoCAD use SAVEAS and choose ASCII DXF, then open that file here.");
+  const r=readDXF(txt);save_();ents=r.out;off.clear();fit();if(r.skip)alert(`${r.skip} unsupported objects (such as hatch or spline) are not shown and will not be in a saved DXF.`)};
+ const dxf=()=>{let d="0\nSECTION\n2\nENTITIES\n";ents.forEach(e=>{const p=e.p;d+=`0\n${{L:"LINE",C:"CIRCLE",A:"ARC",T:"TEXT"}[e.t]}\n8\n${e.l||"0"}\n10\n${p[0]}\n20\n${p[1]}\n`+(e.t==="L"?`11\n${p[2]}\n21\n${p[3]}\n`:e.t==="T"?`40\n${p[2]||150}\n1\n${String(e.s).replace(/\n/g," ")}\n`:`40\n${p[2]}\n`)+(e.t==="A"?`50\n${p[3]}\n51\n${p[4]}\n`:"")});
   h("a",{href:URL.createObjectURL(new Blob([d+"0\nENDSEC\n0\nEOF\n"])),download:"tia-drawing.dxf"}).click()};
- box.append(h("h2",{},"AutoCAD Online"),P," ",K," ",h("button",{onclick:models},"Load models")," ",M,h("p",{},F),T,gen," ",h("button",{onclick:dxf},"Download DXF")," ",h("button",{onclick:()=>{ents.pop();draw()}},"Undo")," ",h("button",{onclick:()=>{ents=[];draw()}},"Clear")," ",h("button",{onclick:()=>box.remove()},"Close"),view,C);document.body.append(box);draw()}
+ const B=(n,f)=>h("button",{onclick:f},n);for(const n in tools)btn[n]=B(tools[n],()=>setT(n));
+ const ai_=h("div",{class:"sd",hidden:""},h("b",{},"AI agent"),P,K,B("Load models",models),M,F,T,gen),ly=h("div",{class:"sd"},h("b",{},"Layers"),layers);
+ const size=()=>{cv.width=cv.clientWidth;cv.height=cv.clientHeight;draw()},ro=new ResizeObserver(size);
+ const box=h("div",{class:"x cd",tabindex:"0"},h("div",{class:"rb"},B("Open DXF",()=>open_.click()),B("Save DXF",dxf),...Object.values(btn),B("Erase",erase),B("Undo",()=>hist(undo,redo)),B("Redo",()=>hist(redo,undo)),B("Zoom fit",fit),B("Layers",()=>ly.hidden=!ly.hidden),B("AI agent",()=>ai_.hidden=!ai_.hidden),B("Full screen",()=>document.fullscreenElement?document.exitFullscreen():box.requestFullscreen()),B("✕ Close",()=>{if(!ents.length||confirm("Close? Save DXF first to keep changes.")){ro.disconnect();box.remove()}}),open_),h("div",{class:"md"},ly,cv,ai_),C,st);
+ cv.onwheel=e=>{e.preventDefault();const[x,y]=W(e.offsetX,e.offsetY);v.k*=e.deltaY<0?1.2:1/1.2;v.x=e.offsetX-x*v.k;v.y=e.offsetY+y*v.k;draw()};
+ cv.onpointerdown=e=>{box.focus();if(e.button){e.preventDefault();pan=[e.clientX-v.x,e.clientY-v.y];cv.setPointerCapture(e.pointerId)}else{click(point(e));draw()}};
+ cv.onpointermove=e=>{if(pan){v.x=e.clientX-pan[0];v.y=e.clientY-pan[1]}else m=point(e);draw()};cv.onpointerup=()=>pan=null;cv.oncontextmenu=e=>{e.preventDefault();setT("select")};
+ C.onkeydown=e=>{if(e.key==="Enter")cmd()};
+ box.onkeydown=e=>{if(e.target.matches("input,textarea,select"))return;if(e.key==="Escape"){sel.clear();setT("select")}else if(e.key==="Delete")erase();else if(e.key==="F8"){e.preventDefault();ortho=!ortho;draw()}else if(e.ctrlKey&&e.key==="z")hist(undo,redo);else if(/^[a-z]$/i.test(e.key)&&!e.ctrlKey)C.focus()};
+ document.body.append(box);ro.observe(cv);size();setT("select");fit()}
 /* Dock */
 let hide=get("tia-hidebar")==="1";
 const sq=h("button",{class:"p",onclick:()=>diagram().catch(e=>alert(e.message))},"Task sequence diagram"),tg=h("button",{onclick:()=>{hide=!hide;put("tia-hidebar",hide?"1":"0");ui()}});
