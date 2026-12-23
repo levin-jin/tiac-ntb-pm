@@ -5053,5 +5053,58 @@ ReactDOM.createRoot(document.getElementById("root")).render(/* @__PURE__ */ Reac
 
 document.getElementById("boot")&&(document.getElementById("boot").textContent="");
 </script>
+<script>
+(()=>{
+const db=typeof sb!=="undefined"?sb:null;
+const NAMES={"tia-drawings":"Drawing","tia-mslist":"Method Statement","tia-matlist":"Method Statement","tia-docs":"Document","tia-trackers":"RFI / RFA","tia-requests":"Requisition","tia-master":"Master Schedule","tia-qs":"QS & Claim","tia-claims":"QS & Claim","tia-photos":"Drone Gallery","tia-calendar":"Leave Record","tia-stock":"Warehouse","tia-sitepics":"Dashboard","tia-data":"Dashboard","tia-scurve":"Dashboard","tia-dates":"Dashboard","tia-rain-manual":"Dashboard"};
+const $=(t,css,text)=>{const e=document.createElement(t);e.style.cssText=css||"";if(text)e.textContent=text;return e};
+const B="border:0;border-radius:8px;padding:9px 12px;background:#1e2a4f;color:#fff;cursor:pointer;font:600 13px sans-serif";
+const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const dock=$("div","position:fixed;right:14px;bottom:14px;z-index:9999;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end");dock.className="no-print";
+const st=$("style","","@media print{.no-print{display:none!important}}");document.head.append(st);
+const panel=$("div","position:fixed;right:14px;bottom:64px;z-index:9999;width:min(380px,92vw);max-height:60vh;overflow:auto;background:#fff;color:#111;border:1px solid #ccd;border-radius:10px;padding:10px;display:none;font:13px sans-serif");panel.className="no-print";
+const open=(title,rows)=>{panel.replaceChildren($("b","",title),...rows);panel.style.display="block"};
+const btn=(label,fn)=>{const b=$("button",B,label);b.onclick=fn;dock.append(b);return b};
+const row=(text,fn,color)=>{const d=$("div","padding:7px 0;border-top:1px solid #eee;cursor:pointer;color:"+(color||"#111"),text);d.onclick=fn||null;return d};
+/* 1. Update alerts */
+let list=[],seen=get("tia-seen")||new Date().toISOString();put("tia-seen",seen);
+const go=n=>{const el=[...document.querySelectorAll("aside button,nav button,button")].find(b=>b.textContent.includes(n));if(el)el.click();panel.style.display="none"};
+const bell=btn("🔔 0",()=>{if(panel.style.display==="block"){panel.style.display="none";return}
+ open("Latest updates",list.map(r=>row(`${r.updated_at>seen?"● ":""}${NAMES[r.key]} – ${new Date(r.updated_at).toLocaleString()}`,()=>go(NAMES[r.key]))));
+ seen=new Date().toISOString();put("tia-seen",seen);bell.textContent="🔔 0"});
+let last="";
+async function poll(){if(!db)return;const{data}=await db.from("app_state").select("key,updated_at").order("updated_at",{ascending:false});if(!data)return;
+ list=data.filter(r=>NAMES[r.key]);const n=list.filter(r=>r.updated_at>seen).length;bell.textContent="🔔 "+n;bell.style.background=n?"#c62828":"#1e2a4f";
+ const top=list[0];if(top&&last&&top.updated_at>last&&panel.style.display!=="block")open("New update",[row(NAMES[top.key]+" – click to open",()=>go(NAMES[top.key]))]);if(top)last=top.updated_at}
+setInterval(poll,30000);setTimeout(poll,4000);
+/* 4. Hide / show top bar */
+let bar=null,hidden=get("tia-hidebar")==="1";
+const find=()=>{let e=[...document.querySelectorAll("button")].find(b=>/Daily Report|Edit Dashboard/.test(b.textContent));while(e&&!(e.offsetWidth>innerWidth*.6))e=e.parentElement;return e&&e.offsetHeight<220?e:null};
+const tog=btn("",()=>{hidden=!hidden;put("tia-hidebar",hidden?"1":"0");apply()});
+function apply(){if(!bar||!bar.isConnected)bar=find();if(bar)bar.style.display=hidden?"none":"";tog.textContent=hidden?"▼ Show top bar":"▲ Hide top bar"}
+setInterval(apply,1000);
+/* 2. Auto sign-out after 30 idle minutes */
+let t=Date.now();["click","keydown","touchstart","mousemove","scroll"].forEach(v=>addEventListener(v,()=>t=Date.now(),true));
+setInterval(async()=>{if(db&&Date.now()-t>18e5){const{data}=await db.auth.getSession();if(data.session){await db.auth.signOut();location.reload()}}},60000);
+/* 3. MS Project XML import + task sequence */
+const file=$("input","display:none");file.type="file";file.accept=".xml";
+const tx=(n,k)=>n.querySelector(":scope>"+k)?.textContent||"";
+file.onchange=async()=>{try{
+ const x=new DOMParser().parseFromString(await file.files[0].text(),"text/xml");
+ const rows=[...x.querySelectorAll("Tasks>Task")].filter(n=>tx(n,"Name")&&tx(n,"UID")!=="0").map(n=>({id:"msp"+tx(n,"UID"),level:+tx(n,"OutlineLevel")>1?1:0,name:tx(n,"Name"),boq:"",unit:"%",qtyPlan:100,qtyActual:+tx(n,"PercentComplete")||0,weight:"",start:tx(n,"Start").slice(0,10),finish:tx(n,"Finish").slice(0,10),pred:[...n.querySelectorAll(":scope>PredecessorLink")].map(p=>({id:"msp"+tx(p,"PredecessorUID"),type:["FF","FS","SF","SS"][tx(p,"Type")||1]}))}));
+ if(!rows.length)return alert("No tasks found. In MS Project use Save As > XML.");
+ if(!confirm(`Replace the Master Schedule with ${rows.length} tasks? A backup of the current one downloads first.`))return;
+ const old=await db.from("app_state").select("value").eq("key","tia-master").maybeSingle();if(old.error)throw old.error;
+ const a=$("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(old.data?.value||[])]));a.download="master-schedule-backup.json";a.click();
+ const r=await db.from("app_state").upsert({key:"tia-master",value:rows,updated_at:new Date().toISOString()});if(r.error)throw r.error;location.reload();
+}catch(e){alert("Import failed: "+e.message)}file.value=""};
+const imp=btn("Import MS Project",()=>file.click());imp.style.display="none";
+btn("Task sequence",async()=>{if(!db)return;const{data}=await db.from("app_state").select("value").eq("key","tia-master").maybeSingle();const all=data?.value||[],by=Object.fromEntries(all.map(r=>[r.id,r]));
+ const rows=all.filter(r=>r.pred?.length).map(r=>{let bad=false;const p=r.pred.map(l=>{const q=by[l.id];if(!q)return"?";if(l.type==="FS"&&q.finish>r.start)bad=true;return`${q.name} (${l.type})`}).join(", ");return row(`${bad?"⚠ ":""}${p} → ${r.name}`,null,bad?"#c62828":"")});
+ open("Task sequence (⚠ = date clash)",rows.length?rows:[row("No linked tasks yet. Import an MS Project XML that has predecessors.")])});
+setInterval(async()=>{if(!db)return;const{data}=await db.auth.getSession();if(!data.session)return imp.style.display="none";const p=await db.from("profiles").select("role").eq("id",data.session.user.id).maybeSingle();imp.style.display=p.data?.role==="admin"?"":"none"},10000);
+document.body.append(dock,panel,file);
+})();
+</script>
 </body>
 </html>
