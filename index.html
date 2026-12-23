@@ -5056,54 +5056,124 @@ document.getElementById("boot")&&(document.getElementById("boot").textContent=""
 <script>
 (()=>{
 const db=typeof sb!=="undefined"?sb:null;
-const NAMES={"tia-drawings":"Drawing","tia-mslist":"Method Statement","tia-matlist":"Method Statement","tia-docs":"Document","tia-trackers":"RFI / RFA","tia-requests":"Requisition","tia-master":"Master Schedule","tia-qs":"QS & Claim","tia-claims":"QS & Claim","tia-photos":"Drone Gallery","tia-calendar":"Leave Record","tia-stock":"Warehouse","tia-sitepics":"Dashboard","tia-data":"Dashboard","tia-scurve":"Dashboard","tia-dates":"Dashboard","tia-rain-manual":"Dashboard"};
-const $=(t,css,text)=>{const e=document.createElement(t);e.style.cssText=css||"";if(text)e.textContent=text;return e};
-const B="border:0;border-radius:8px;padding:9px 12px;background:#1e2a4f;color:#fff;cursor:pointer;font:600 13px sans-serif";
-const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-const dock=$("div","position:fixed;right:14px;bottom:14px;z-index:9999;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end");dock.className="no-print";
-const st=$("style","","@media print{.no-print{display:none!important}}");document.head.append(st);
-const panel=$("div","position:fixed;right:14px;bottom:64px;z-index:9999;width:min(380px,92vw);max-height:60vh;overflow:auto;background:#fff;color:#111;border:1px solid #ccd;border-radius:10px;padding:10px;display:none;font:13px sans-serif");panel.className="no-print";
-const open=(title,rows)=>{panel.replaceChildren($("b","",title),...rows);panel.style.display="block"};
-const btn=(label,fn)=>{const b=$("button",B,label);b.onclick=fn;dock.append(b);return b};
-const row=(text,fn,color)=>{const d=$("div","padding:7px 0;border-top:1px solid #eee;cursor:pointer;color:"+(color||"#111"),text);d.onclick=fn||null;return d};
-/* 1. Update alerts */
-let list=[],seen=get("tia-seen")||new Date().toISOString();put("tia-seen",seen);
-const go=n=>{const el=[...document.querySelectorAll("aside button,nav button,button")].find(b=>b.textContent.includes(n));if(el)el.click();panel.style.display="none"};
-const bell=btn("🔔 0",()=>{if(panel.style.display==="block"){panel.style.display="none";return}
- open("Latest updates",list.map(r=>row(`${r.updated_at>seen?"● ":""}${NAMES[r.key]} – ${new Date(r.updated_at).toLocaleString()}`,()=>go(NAMES[r.key]))));
- seen=new Date().toISOString();put("tia-seen",seen);bell.textContent="🔔 0"});
-let last="";
-async function poll(){if(!db)return;const{data}=await db.from("app_state").select("key,updated_at").order("updated_at",{ascending:false});if(!data)return;
- list=data.filter(r=>NAMES[r.key]);const n=list.filter(r=>r.updated_at>seen).length;bell.textContent="🔔 "+n;bell.style.background=n?"#c62828":"#1e2a4f";
- const top=list[0];if(top&&last&&top.updated_at>last&&panel.style.display!=="block")open("New update",[row(NAMES[top.key]+" – click to open",()=>go(NAMES[top.key]))]);if(top)last=top.updated_at}
-setInterval(poll,30000);setTimeout(poll,4000);
-/* 4. Hide / show top bar */
-let bar=null,hidden=get("tia-hidebar")==="1";
-const find=()=>{let e=[...document.querySelectorAll("button")].find(b=>/Daily Report|Edit Dashboard/.test(b.textContent));while(e&&!(e.offsetWidth>innerWidth*.6))e=e.parentElement;return e&&e.offsetHeight<220?e:null};
-const tog=btn("",()=>{hidden=!hidden;put("tia-hidebar",hidden?"1":"0");apply()});
-function apply(){if(!bar||!bar.isConnected)bar=find();if(bar)bar.style.display=hidden?"none":"";tog.textContent=hidden?"▼ Show top bar":"▲ Hide top bar"}
-setInterval(apply,1000);
-/* 2. Auto sign-out after 30 idle minutes */
+const h=(t,a={},...k)=>{const e=document.createElement(t);for(const n in a)n.startsWith("on")?e[n]=a[n]:e.setAttribute(n,a[n]);e.append(...k.filter(x=>x!=null));return e};
+const get=k=>{try{return localStorage.getItem(k)||""}catch(e){return""}},put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+document.head.append(h("style",{},`.x{font:14px system-ui,'Noto Sans Khmer',sans-serif}.x button,.x select,.x input,.x textarea{font:inherit;border-radius:8px;border:1px solid #cbd3e6;padding:8px 11px;background:#fff;color:#17203d}.x button{cursor:pointer}.x .p{background:#3b5bdb;color:#fff;border:0}
+.full{position:fixed;inset:0;z-index:10000;background:#f4f6fb;color:#17203d;overflow:auto;padding:16px}.gate{z-index:20000;background:#1e2a4f;display:flex;align-items:center;justify-content:center}
+.card{background:#fff;color:#17203d;border-radius:16px;padding:32px;text-align:center;width:min(380px,90vw)}
+.dr{position:fixed;z-index:9999;top:0;right:0;bottom:0;width:min(340px,86vw);background:#fff;box-shadow:-8px 0 30px #0003;transition:transform .25s;transform:translateX(100%)}.dr.on{transform:none}
+.tab{position:absolute;right:100%;top:45%;border-radius:12px 0 0 12px!important}.ls{height:calc(100% - 60px);overflow:auto;padding:0 12px}.it{display:block;width:100%;text-align:left;margin:8px 0;border-left:4px solid #3b5bdb!important}
+.dock{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9998;display:flex;gap:6px;white-space:nowrap}@media print{.x{display:none!important}}`));
+/* Sign-in gate */
+document.head.append(h("link",{rel:"stylesheet",href:"https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap"}),h("style",{},`
+.lg{position:fixed;inset:0;z-index:20000;overflow:auto;background:#e9ebf2;display:flex;padding:20px;font-family:'Plus Jakarta Sans','Noto Sans Khmer',sans-serif;color:#0f1326}.lg *{box-sizing:border-box;font-family:inherit}.lg [hidden]{display:none!important}
+.sh{position:relative;margin:auto;width:min(1320px,100%);min-height:680px;background:#fbfbfd;border:9px solid #f1f2f7;border-radius:44px;box-shadow:0 20px 60px #2a2f5a26;overflow:hidden;padding:28px;display:grid;grid-template-columns:1fr minmax(0,440px);grid-template-rows:auto 1fr;gap:18px 40px}
+.sh>svg{position:absolute;left:0;top:80px;width:100%;height:420px;pointer-events:none}.hd,.hero,.bx{position:relative}
+.hd{grid-column:1/-1;display:flex;align-items:center;gap:12px;background:#fff;border-radius:20px;padding:12px 18px;box-shadow:0 6px 24px #2a2f5a12;font-weight:800;font-size:19px}
+.mk{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,#1e2a4f,#6246ea);color:#fff;display:grid;place-items:center;font-size:13px}
+.lg button{cursor:pointer;border:0;background:none;color:inherit;font-size:14px}.lg .gr{background:linear-gradient(100deg,#9d8ffa,#6246ea);color:#fff;font-weight:700;border-radius:14px;box-shadow:0 10px 26px #6246ea40}
+.seg{margin-left:auto;background:#f0f1f6;border-radius:30px;padding:3px;display:flex}.seg button{border-radius:30px;padding:6px 12px}.seg .on{background:#fff;color:#6246ea;font-weight:700}
+.hero{align-self:end;padding:0 8px 30px}.hero h1{font-size:clamp(28px,3.4vw,54px);line-height:1.15;margin:0;font-weight:400;color:#4b5263}.hero h1 b{display:block;font-weight:800;color:#0f1326}.hero p{max-width:560px;color:#646b7d;font-size:18px;line-height:1.7}
+.bx{background:#fff;border-radius:28px;padding:36px;box-shadow:0 20px 50px #2a2f5a1f;align-self:start}.bx h2{margin:0 0 22px;font-size:28px}
+.lg input:not([type=checkbox]){width:100%;border:0;border-bottom:1px solid #e6e8ef;padding:18px 4px;font-size:15px;outline:0;background:none;color:#0f1326}.lg input:focus{border-bottom-color:#6246ea!important}
+.ln{display:flex;justify-content:space-between;align-items:center;margin:14px 0 20px;font-size:13px;color:#646b7d}.lg .bg{width:100%;padding:15px;font-size:15px}.lg .gg{width:100%;padding:13px;border:1px solid #e6e8ef;border-radius:14px;font-weight:700}
+.or{text-align:center;color:#99a;margin:18px 0}.sm{text-align:center;font-size:13px;color:#646b7d;margin:16px 0 0}.lg .a{color:#6246ea;font-weight:700}
+@media(max-width:860px){.sh{grid-template-columns:minmax(0,1fr);padding:14px;border-radius:28px}.hero{display:none}.bx{padding:24px}}@media print{.lg{display:none}}`));
+const TX={en:["Log in to continue","Create your account","Enter your email","Enter your password","Keep me signed in","Forgot password?","Login","Sign Up","Continue with Google","Organise every drawing, schedule","& report in one place","Drawings, method statements, schedules, requests and daily reports, shared only with your approved team.","Waiting for admin approval.","Use another account"],
+km:["ចូលគណនីដើម្បីបន្ត","បង្កើតគណនី","បញ្ចូលអ៊ីមែល","បញ្ចូលពាក្យសម្ងាត់","ចងចាំការចូល","ភ្លេចពាក្យសម្ងាត់?","ចូល","ចុះឈ្មោះ","បន្តជាមួយ Google","រៀបចំគំនូរ កាលវិភាគ","និងរបាយការណ៍ក្នុងកន្លែងតែមួយ","គំនូរ វិធីសាស្ត្រការងារ កាលវិភាគ សំណើ និងរបាយការណ៍ប្រចាំថ្ងៃ ចែករំលែកតែជាមួយក្រុមដែលបានអនុញ្ញាត។","កំពុងរង់ចាំ admin អនុញ្ញាត។","ប្តូរគណនី"]};
+let lang=get("tia-glang")==="km"?"km":"en",signup=false,role="",note="";
+const em=h("input",{type:"email",autocomplete:"email"}),pw=h("input",{type:"password",autocomplete:"current-password"}),keep=h("input",{type:"checkbox"});keep.checked=true;
+const stay=()=>{put("tia-temp",keep.checked?"":"1");try{sessionStorage.setItem("tia-live","1")}catch(e){}};
+const say=m=>{note=m;paint()};
+const submit=async()=>{if(!db)return;stay();const c={email:em.value.trim(),password:pw.value};
+ const{data,error}=signup?await db.auth.signUp({...c,options:{emailRedirectTo:location.origin+location.pathname}}):await db.auth.signInWithPassword(c);
+ say(error?error.message:signup&&!data.session?"Check your email to confirm your account.":"");check()};
+const T_=h("h2"),B=h("button",{class:"gr bg",onclick:submit}),G=h("button",{class:"gg",onclick:async()=>{stay();const r=await db.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});if(r.error)say(r.error.message)}});
+const keepT=h("span"),fg=h("button",{class:"a",onclick:async()=>{if(!em.value)return say("Enter your email first.");const r=await db.auth.resetPasswordForEmail(em.value.trim(),{redirectTo:location.origin+location.pathname});say(r.error?r.error.message:"Password reset email sent.")}});
+const msg=h("p",{class:"sm",role:"status"}),out=h("button",{class:"gr bg",onclick:async()=>{await db.auth.signOut();role="";note="";check()}});
+const form=h("div",{},em,pw,h("div",{class:"ln"},h("label",{},keep," ",keepT),fg),B,h("div",{class:"or"},"or"),G);
+pw.onkeydown=e=>{if(e.key==="Enter")submit()};
+const mode=()=>{signup=!signup;note="";paint()},up=h("button",{class:"gr",style:"padding:11px 22px",onclick:mode}),en=h("button",{onclick:()=>setL("en")},"EN"),km=h("button",{onclick:()=>setL("km")},"ខ្មែរ");
+const setL=l=>{lang=l;put("tia-glang",l);paint()};
+const h1=h("h1"),sub=h("p"),sh=h("div",{class:"sh"});
+let w="";[["#38bdf8","#7c5cf0",250,0],["#a78bfa","#d946ef",190,2],["#f0abfc","#fb923c",230,4]].forEach(([a,b,y,p],k)=>{w+=`<linearGradient id="wv${k}"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;for(let i=0;i<22;i++){let d="M";for(let x=0;x<=1320;x+=22)d+=`${x} ${(y+Math.sin(x/130+p)*(60+i*.4)+Math.sin(x/130+p+1.3)*(i-11)*4.5).toFixed(1)} `;w+=`<path d="${d}" fill="none" stroke="url(#wv${k})" stroke-width=".6" opacity=".75"/>`}});
+sh.innerHTML=`<svg viewBox="0 0 1320 420" preserveAspectRatio="none" aria-hidden="true">${w}</svg>`;
+sh.append(h("div",{class:"hd"},h("span",{class:"mk"},"TIA"),"T.I.A CONSTRUCTION",h("span",{class:"seg"},en,km),up),h("div",{class:"hero"},h1,sub),h("div",{class:"bx"},T_,form,out,msg));
+const gate=h("div",{class:"lg"},sh);document.body.append(gate);
+let user=null;
+function paint(){const s=TX[lang];T_.textContent=s[signup?1:0];em.placeholder=s[2];pw.placeholder=s[3];keepT.textContent=s[4];fg.textContent=s[5];B.textContent=s[signup?7:6];up.textContent=s[signup?6:7];G.textContent=s[8];out.textContent=s[13];
+ h1.replaceChildren(s[9],h("b",{},s[10]));sub.textContent=s[11];en.className=lang==="en"?"on":"";km.className=lang==="km"?"on":"";form.hidden=!!user;up.hidden=!!user;out.hidden=!user;msg.textContent=note||(user?s[12]:"")}
+async function check(){if(!db){say("Cannot reach the sign-in service. Check the internet and reload.");return}
+ const{data}=await db.auth.getSession();user=data.session?.user||null;role="";
+ if(user)role=(await db.from("profiles").select("role").eq("id",user.id).maybeSingle()).data?.role||"pending";
+ gate.style.display=role==="admin"||role==="staff"?"none":"flex";paint()}
+(async()=>{let live;try{live=sessionStorage.getItem("tia-live")}catch(e){}if(db&&get("tia-temp")&&!live)await db.auth.signOut();paint();check()})();setInterval(check,8000);
+db?.auth.onAuthStateChange(async e=>{if(e==="PASSWORD_RECOVERY"){const p=prompt("New password");if(p){const r=await db.auth.updateUser({password:p});alert(r.error?r.error.message:"Password changed.")}}});
+/* Alerts drawer */
+const NAMES={"tia-drawings":"Drawing","tia-mslist":"Method Statement","tia-matlist":"Method Statement","tia-docs":"Document","tia-trackers":"RFI / RFA","tia-requests":"Requisition","tia-master":"Master Schedule","tia-seq":"Master Schedule","tia-qs":"QS & Claim","tia-claims":"QS & Claim","tia-photos":"Drone Gallery","tia-calendar":"Leave Record","tia-stock":"Warehouse","tia-data":"Dashboard","tia-sitepics":"Dashboard"};
+let seen=get("tia-seen")||new Date().toISOString();put("tia-seen",seen);
+const ls=h("div",{class:"ls"}),tab=h("button",{class:"p tab"},"🔔"),dr=h("aside",{class:"x dr"},tab,h("h3",{style:"margin:16px"},"Latest updates"),ls);document.body.append(dr);
+tab.onclick=()=>{if(!dr.classList.toggle("on")){seen=new Date().toISOString();put("tia-seen",seen);poll()}};
+async function poll(){if(!role||role==="pending")return;const{data}=await db.from("app_state").select("key,updated_at").order("updated_at",{ascending:false});if(!data)return;
+ const l=data.filter(r=>NAMES[r.key]),n=l.filter(r=>r.updated_at>seen).length;tab.textContent=n?"🔔 "+n:"🔔";
+ ls.replaceChildren(...l.map(r=>h("button",{class:"it",onclick:()=>{[...document.querySelectorAll("button")].find(b=>!b.closest(".x")&&b.textContent.includes(NAMES[r.key]))?.click();dr.classList.remove("on")}},h("b",{},(r.updated_at>seen?"● ":"")+NAMES[r.key]),h("br"),new Date(r.updated_at).toLocaleString())))}
+setInterval(poll,30000);setTimeout(poll,5000);
+const load=async k=>{const r=await db.from("app_state").select("value").eq("key",k).maybeSingle();if(r.error)throw r.error;return r.data?.value};
+/* Task sequence diagram */
+async function diagram(){const rows=(await load("tia-master")||[]).filter(r=>r.level>0),seq=await load("tia-seq")||{},by=Object.fromEntries(rows.map(r=>[r.id,r]));
+ const box=h("div",{class:"x full"}),view=h("div",{style:"overflow:auto;background:#fff;border-radius:12px;margin-top:12px"});
+ const depth=(id,p=[])=>p.includes(id)?0:Math.max(0,...(seq[id]||[]).filter(i=>by[i]).map(i=>1+depth(i,[...p,id])));
+ const sel=()=>h("select",{style:"max-width:240px"},...rows.map(r=>h("option",{value:r.id},r.name)));const a=sel(),b=sel();
+ const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+ function draw(){const col={},pos={};rows.forEach(r=>{const d=depth(r.id);col[d]=col[d]||0;pos[r.id]=[20+d*260,20+col[d]++*80]});
+  let s="";rows.forEach(r=>(seq[r.id]||[]).forEach(i=>{if(!pos[i])return;const[x,y]=pos[i],[X,Y]=pos[r.id],bad=by[i].finish>r.start;s+=`<path d="M${x+210} ${y+28}C${x+240} ${y+28} ${X-30} ${Y+28} ${X} ${Y+28}" fill="none" stroke="${bad?"#d6336c":"#3b5bdb"}" stroke-width="2" marker-end="url(#ar)"/>`}));
+  rows.forEach(r=>{const[x,y]=pos[r.id];s+=`<rect x="${x}" y="${y}" width="210" height="56" rx="10" fill="#eef2ff" stroke="#3b5bdb"/><text x="${x+10}" y="${y+23}" font-size="13" font-weight="600">${esc(r.name.slice(0,28))}</text><text x="${x+10}" y="${y+43}" font-size="11">${esc(r.start||"?")} to ${esc(r.finish||"?")}</text>`});
+  const w=280+260*Math.max(0,...rows.map(r=>depth(r.id))),H=40+80*Math.max(1,...Object.values(col));
+  view.innerHTML=`<svg width="${w}" height="${H}" fill="#17203d"><defs><marker id="ar" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs>${s}</svg>`}
+ const link=async add=>{if(a.value===b.value)return;const reach=(x,y,p=[])=>x===y||(!p.includes(x)&&(seq[x]||[]).some(i=>reach(i,y,[...p,x])));
+  if(add&&reach(a.value,b.value))return alert("This link would make a loop.");
+  const l=new Set(seq[b.value]);add?l.add(a.value):l.delete(a.value);seq[b.value]=[...l];draw();
+  const r=await db.from("app_state").upsert({key:"tia-seq",value:seq,updated_at:new Date().toISOString()});if(r.error)alert("Not saved: "+r.error.message)};
+ box.append(h("h2",{},"Task sequence"),a," then ",b," ",h("button",{class:"p",onclick:()=>link(1)},"Link")," ",h("button",{onclick:()=>link(0)},"Unlink")," ",h("button",{onclick:()=>box.remove()},"Close"),h("p",{},"Red arrow: the first task finishes after the next one starts."),view);document.body.append(box);draw()}
+/* CAD + AI */
+let ents=[];
+function cad(){const box=h("div",{class:"x full"}),view=h("div",{style:"background:#1f2733;border-radius:12px;margin:10px 0"});
+ const P=h("select",{},...["Gemini","Claude","ChatGPT"].map(n=>h("option",{},n))),K=h("input",{type:"password",placeholder:"Your API key"}),M=h("select",{}),F=h("input",{type:"file",accept:"image/*,.pdf"}),T=h("textarea",{rows:3,style:"width:100%;box-sizing:border-box",placeholder:"Describe the drawing, with sizes in mm"}),C=h("input",{style:"width:100%;box-sizing:border-box",placeholder:"Command: wall x1 y1 x2 y2 thick | column x y width depth | door x y width | circle x y r | text x y words"});
+ const hd=()=>P.value==="Claude"?{"x-api-key":K.value,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true","content-type":"application/json"}:P.value==="Gemini"?{"x-goog-api-key":K.value,"content-type":"application/json"}:{authorization:"Bearer "+K.value,"content-type":"application/json"};
+ const base={Gemini:"https://generativelanguage.googleapis.com/v1beta/",Claude:"https://api.anthropic.com/v1/",ChatGPT:"https://api.openai.com/v1/"};
+ const call=async(u,body)=>{const r=await fetch(base[P.value]+u,{headers:hd(),...(body&&{method:"POST",body:JSON.stringify(body)})}),j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);return j};
+ P.onchange=()=>{K.value=get("tia-key-"+P.value);M.replaceChildren()};P.onchange();
+ const models=async()=>{try{put("tia-key-"+P.value,K.value);const j=await call("models");M.replaceChildren(...(j.models||j.data).map(m=>h("option",{},(m.name||m.id).replace("models/",""))))}catch(e){alert(e.message)}};
+ const L=(a,b,c,d)=>({t:"L",p:[a,b,c,d]}),R=(x,y,w,d)=>[L(x,y,x+w,y),L(x+w,y,x+w,y+d),L(x+w,y+d,x,y+d),L(x,y+d,x,y)];
+ function draw(){const pts=ents.flatMap(e=>e.t==="L"?[[e.p[0],e.p[1]],[e.p[2],e.p[3]]]:[[e.p[0],e.p[1]]]);const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+  const x=Math.min(0,...xs)-500,y=Math.min(0,...ys)-500,w=Math.max(5000,...xs)+500-x,H=Math.max(3000,...ys)+500-y,f=Y=>2*y+H-Y;
+  view.innerHTML=`<svg viewBox="${x} ${y} ${w} ${H}" width="100%" height="420" stroke="#fff" fill="none">`+ents.map(e=>{const p=e.p;return e.t==="L"?`<line x1="${p[0]}" y1="${f(p[1])}" x2="${p[2]}" y2="${f(p[3])}" vector-effect="non-scaling-stroke"/>`:e.t==="C"?`<circle cx="${p[0]}" cy="${f(p[1])}" r="${p[2]}" vector-effect="non-scaling-stroke"/>`:`<text x="${p[0]}" y="${f(p[1])}" font-size="${w/60}" fill="#ffd43b" stroke="none">${String(e.s).replace(/[<&]/g,"")}</text>`}).join("")+"</svg>"}
+ function cmd(){const[c,...v]=C.value.trim().split(/\s+/),n=v.map(Number),need={wall:5,column:4,door:3,circle:3,text:2}[c];if(!need||n.slice(0,need).some(isNaN)||v.length<need)return alert("Check the command and its numbers.");
+  const[x,y,a,b,t]=n;if(c==="wall"){const d=Math.hypot(a-x,b-y)||1,i=-(b-y)/d*t/2,j=(a-x)/d*t/2;ents.push(L(x+i,y+j,a+i,b+j),L(x-i,y-j,a-i,b-j),L(x+i,y+j,x-i,y-j),L(a+i,b+j,a-i,b-j))}
+  if(c==="column")ents.push(...R(x,y,a,b));if(c==="circle")ents.push({t:"C",p:[x,y,a]});if(c==="text")ents.push({t:"T",p:[x,y],s:v.slice(2).join(" ")});
+  if(c==="door"){ents.push(L(x,y,x,y+a));for(let k=0;k<12;k++){const q=k*Math.PI/24,r=q+Math.PI/24;ents.push(L(x+a*Math.cos(q),y+a*Math.sin(q),x+a*Math.cos(r),y+a*Math.sin(r)))}}C.value="";draw()}
+ C.onkeydown=e=>{if(e.key==="Enter")cmd()};
+ const gen=h("button",{class:"p"},"Create drawing");gen.onclick=async()=>{if(!M.value)return alert("Enter your key, then press Load models.");gen.disabled=true;gen.textContent="Drawing…";try{
+  const sys='Draw a 2D construction drawing in mm. Reply with JSON only: {"e":[{"t":"L","p":[x1,y1,x2,y2]},{"t":"C","p":[cx,cy,r]},{"t":"T","p":[x,y],"s":"label"}]}. Include dimension lines with labels. Request: '+T.value;
+  const f=F.files[0],url=f&&await new Promise(r=>{const q=new FileReader();q.onload=()=>r(q.result);q.readAsDataURL(f)}),data=url&&url.split(",")[1],pdf=f?.type==="application/pdf";let j,s;
+  if(P.value==="Gemini"){j=await call(`models/${M.value}:generateContent`,{contents:[{parts:[{text:sys},...(f?[{inline_data:{mime_type:f.type,data}}]:[])]}]});s=j.candidates[0].content.parts.map(p=>p.text||"").join("")}
+  else if(P.value==="Claude"){j=await call("messages",{model:M.value,max_tokens:16000,messages:[{role:"user",content:[...(f?[{type:pdf?"document":"image",source:{type:"base64",media_type:f.type,data}}]:[]),{type:"text",text:sys}]}]});s=j.content.map(p=>p.text||"").join("")}
+  else{j=await call("chat/completions",{model:M.value,messages:[{role:"user",content:[{type:"text",text:sys},...(f?[pdf?{type:"file",file:{filename:f.name,file_data:url}}:{type:"image_url",image_url:{url}}]:[])]}]});s=j.choices[0].message.content}
+  ents=JSON.parse(s.slice(s.indexOf("{"),s.lastIndexOf("}")+1)).e.filter(e=>"LCT".includes(e.t)&&e.p.every(Number.isFinite));draw()
+ }catch(e){alert("Could not create the drawing: "+e.message)}gen.disabled=false;gen.textContent="Create drawing"};
+ const dxf=()=>{let d="0\nSECTION\n2\nENTITIES\n";ents.forEach(e=>{const p=e.p;d+=e.t==="L"?`0\nLINE\n8\nAI\n10\n${p[0]}\n20\n${p[1]}\n11\n${p[2]}\n21\n${p[3]}\n`:e.t==="C"?`0\nCIRCLE\n8\nAI\n10\n${p[0]}\n20\n${p[1]}\n40\n${p[2]}\n`:`0\nTEXT\n8\nTEXT\n10\n${p[0]}\n20\n${p[1]}\n40\n150\n1\n${String(e.s).replace(/\n/g," ")}\n`});
+  h("a",{href:URL.createObjectURL(new Blob([d+"0\nENDSEC\n0\nEOF\n"])),download:"tia-drawing.dxf"}).click()};
+ box.append(h("h2",{},"AutoCAD Online"),P," ",K," ",h("button",{onclick:models},"Load models")," ",M,h("p",{},F),T,gen," ",h("button",{onclick:dxf},"Download DXF")," ",h("button",{onclick:()=>{ents.pop();draw()}},"Undo")," ",h("button",{onclick:()=>{ents=[];draw()}},"Clear")," ",h("button",{onclick:()=>box.remove()},"Close"),view,C);document.body.append(box);draw()}
+/* Dock */
+let hide=get("tia-hidebar")==="1";
+const sq=h("button",{class:"p",onclick:()=>diagram().catch(e=>alert(e.message))},"Task sequence diagram"),tg=h("button",{onclick:()=>{hide=!hide;put("tia-hidebar",hide?"1":"0");ui()}});
+document.body.append(h("div",{class:"x dock"},h("button",{class:"p",onclick:cad},"📐 AutoCAD Online"),sq,tg));
+let bar;function ui(){if(!bar?.isConnected){let e=[...document.querySelectorAll("button")].find(b=>/Daily Report|Edit Dashboard/.test(b.textContent));while(e&&e.offsetWidth<innerWidth*.6)e=e.parentElement;bar=e&&e.offsetHeight<220?e:null}
+ if(bar)bar.style.display=hide?"none":"";tg.textContent=hide?"▼ Top bar":"▲ Top bar";
+ sq.hidden=![...document.querySelectorAll("h1,h2")].some(e=>!e.closest(".x")&&/master schedule/i.test(e.textContent))}
+setInterval(ui,800);
 let t=Date.now();["click","keydown","touchstart","mousemove","scroll"].forEach(v=>addEventListener(v,()=>t=Date.now(),true));
-setInterval(async()=>{if(db&&Date.now()-t>18e5){const{data}=await db.auth.getSession();if(data.session){await db.auth.signOut();location.reload()}}},60000);
-/* 3. MS Project XML import + task sequence */
-const file=$("input","display:none");file.type="file";file.accept=".xml";
-const tx=(n,k)=>n.querySelector(":scope>"+k)?.textContent||"";
-file.onchange=async()=>{try{
- const x=new DOMParser().parseFromString(await file.files[0].text(),"text/xml");
- const rows=[...x.querySelectorAll("Tasks>Task")].filter(n=>tx(n,"Name")&&tx(n,"UID")!=="0").map(n=>({id:"msp"+tx(n,"UID"),level:+tx(n,"OutlineLevel")>1?1:0,name:tx(n,"Name"),boq:"",unit:"%",qtyPlan:100,qtyActual:+tx(n,"PercentComplete")||0,weight:"",start:tx(n,"Start").slice(0,10),finish:tx(n,"Finish").slice(0,10),pred:[...n.querySelectorAll(":scope>PredecessorLink")].map(p=>({id:"msp"+tx(p,"PredecessorUID"),type:["FF","FS","SF","SS"][tx(p,"Type")||1]}))}));
- if(!rows.length)return alert("No tasks found. In MS Project use Save As > XML.");
- if(!confirm(`Replace the Master Schedule with ${rows.length} tasks? A backup of the current one downloads first.`))return;
- const old=await db.from("app_state").select("value").eq("key","tia-master").maybeSingle();if(old.error)throw old.error;
- const a=$("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(old.data?.value||[])]));a.download="master-schedule-backup.json";a.click();
- const r=await db.from("app_state").upsert({key:"tia-master",value:rows,updated_at:new Date().toISOString()});if(r.error)throw r.error;location.reload();
-}catch(e){alert("Import failed: "+e.message)}file.value=""};
-const imp=btn("Import MS Project",()=>file.click());imp.style.display="none";
-btn("Task sequence",async()=>{if(!db)return;const{data}=await db.from("app_state").select("value").eq("key","tia-master").maybeSingle();const all=data?.value||[],by=Object.fromEntries(all.map(r=>[r.id,r]));
- const rows=all.filter(r=>r.pred?.length).map(r=>{let bad=false;const p=r.pred.map(l=>{const q=by[l.id];if(!q)return"?";if(l.type==="FS"&&q.finish>r.start)bad=true;return`${q.name} (${l.type})`}).join(", ");return row(`${bad?"⚠ ":""}${p} → ${r.name}`,null,bad?"#c62828":"")});
- open("Task sequence (⚠ = date clash)",rows.length?rows:[row("No linked tasks yet. Import an MS Project XML that has predecessors.")])});
-setInterval(async()=>{if(!db)return;const{data}=await db.auth.getSession();if(!data.session)return imp.style.display="none";const p=await db.from("profiles").select("role").eq("id",data.session.user.id).maybeSingle();imp.style.display=p.data?.role==="admin"?"":"none"},10000);
-document.body.append(dock,panel,file);
+setInterval(async()=>{if(role&&Date.now()-t>18e5){await db.auth.signOut();location.reload()}},60000);
 })();
 </script>
 </body>
