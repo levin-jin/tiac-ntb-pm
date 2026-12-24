@@ -5306,7 +5306,7 @@ function cad(){
  document.head.append(h("style",{},`.cd{background:#13161b!important}.cd .rb,.cd .sd,.cd .st,.cd .yq,.cd .pills{background:#1e2228!important}.cd button,.cd select{border-color:#2c323b!important}.cd .on{background:#2f6feb!important}.cd .sv{background:#2f6feb!important}.gp{border-right:1px solid #2c323b;padding:0 8px;text-align:center;max-width:380px}.gp>div{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}.gp small{color:#8b93a1}.log{height:64px;overflow:auto;padding:4px 10px;background:#1e2228}.cd .log *,.cd .log,.cd .st,.cd>input{font-family:monospace!important}.pills{display:flex;gap:4px;padding:4px}.ly{display:flex;gap:6px;align-items:center}.ly i{width:12px;height:12px}.ly span{flex:1;cursor:pointer}.ly button{padding:2px 5px!important}`));
  document.body.append(box);ro.observe(cv);size();setT("select");fit()}
 /* Font and stage chart */
-document.head.append(h("link",{rel:"stylesheet",href:"https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Kantumruy+Pro:wght@400;500;700&display=swap"}),h("style",{},"*{font-family:Poppins,'Kantumruy Pro',system-ui,sans-serif!important;font-variant-numeric:tabular-nums}.font-khmer,.font-khmer *{font-family:Poppins,'Kantumruy Pro',sans-serif!important}div.flex-1>input[type=number]{width:76px!important;min-width:76px;padding:4px 6px!important;color:#111;background:#fff}"));
+document.head.append(h("link",{rel:"stylesheet",href:"https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Kantumruy+Pro:wght@400;500;700&display=swap"}),h("style",{},"*{font-family:var(--fen,Poppins),var(--fkm,'Kantumruy Pro'),system-ui,sans-serif!important;font-variant-numeric:tabular-nums}.font-khmer,.font-khmer *{font-family:var(--fen,Poppins),var(--fkm,'Kantumruy Pro'),sans-serif!important}div.flex-1>input[type=number]{width:76px!important;min-width:76px;padding:4px 6px!important;color:#111;background:#fff}"));
 function chart(){const cards=[...document.querySelectorAll("[data-stage]")];if(!cards.length)return;const first=cards[0],list=first.parentElement;
  const d=cards.map(c=>JSON.parse(c.dataset.stage)),key=JSON.stringify(d);let box=list.querySelector(":scope>.sc");if(!box){box=h("div",{class:"sc",style:"width:100%"});list.prepend(box)}cards.forEach(c=>c.style.display="none");if(box.dataset.k===key)return;box.dataset.k=key;
  const W=600,H=320,y=v=>270-v*2.3,x=i=>50+(i+.5)*(540/d.length);let o=`<defs><linearGradient id="stg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6C8CFF"/><stop offset="1" stop-color="#3B5BDB"/></linearGradient></defs>`;
@@ -5324,13 +5324,13 @@ function mpDraw(){const n=MP.length;let sum=0;const cum=MP.map(v=>sum+=v),max=Ma
  const txt=(X,Y,t,c="#475569",r=0)=>`<text x="${X}" y="${Y}" fill="${c}" font-size="11" text-anchor="${r?"start":"middle"}" ${r?`transform="rotate(-45 ${X} ${Y})"`:""}>${t}</text>`;
  const grid=[0,1,2,3,4,5].map(k=>`<line x1="0" x2="${W-55}" y1="${290-k*50}" y2="${290-k*50}" stroke="#e2e8f0"/>`+txt(W-28,294-k*50,fmt(top*k/5))).join("");
  const bar=(X,y,w,c)=>`<rect x="${X}" y="${y}" width="${w}" height="${290-y}" fill="${c}"/>`,months=MP.map((v,i)=>txt(x(i)+bw/2,308,i+1)).join("");
- const svg=b=>`<svg viewBox="0 0 ${W} 315" style="width:100%;min-width:760px">${grid}${b}${months}</svg>`;
+ const svg=b=>`<svg viewBox="0 0 ${W} 315" style="width:100%">${grid}${b}${months}</svg>`;
  const a=svg(MP.map((v,i)=>bar(x(i)+bw*.1,yc(v),bw*.38,"#004a99")+bar(x(i)+bw*.5,yc(cum[i]),bw*.38,"#93c01f")+txt(x(i)+bw*.29,yc(v)-4,fmt(v))+txt(x(i)+bw*.65,yc(cum[i])-4,fmt(cum[i]),"#475569",1)).join(""));
  const b=svg(MP.map((v,i)=>bar(x(i)+bw*.3,ym(v),bw*.4,"#004a99")+txt(x(i)+bw/2,ym(v)-4,fmt(v))).join("")+`<line x1="0" x2="${W-55}" y1="${ym(avg)}" y2="${ym(avg)}" stroke="#f59e0b" stroke-width="2"/><polyline fill="none" stroke="#93c01f" stroke-width="3" points="${cum.map((c,i)=>x(i)+bw/2+","+yc(c)).join(" ")}"/>`);
  const k1=avg/max,k2=above/n,ok=k=>k>=.5&&k<=1;
  const cell="border:1px solid #cbd5e1;padding:4px 6px;text-align:center";
  const tr=(l,a)=>`<tr><th style="${cell}">${l}</th>${a.map(v=>`<td style="${cell}">${v}</td>`).join("")}</tr>`;
- mp.innerHTML=`<h3 style="margin:0">Monthly Manpower Requirement${mpSample?" (sample data)":""}</h3><table style="border-collapse:collapse;font-size:12px;margin:12px 0;width:100%">${tr("Duration (month)",MP.map((v,i)=>i+1))}${tr("Monthly (persons)",MP.map(fmt))}${tr("Cumulative (persons)",cum.map(fmt))}</table><p><span style="color:#004a99">■ Monthly</span>  <span style="color:#93c01f">■ Cumulative</span></p>${a}<h4>Histogram + S-curve <span style="color:#f59e0b">— Average ${fmt(avg)}</span></h4>${b}
+ mp.innerHTML=`<h3 style="margin:0">Monthly Manpower Requirement${mpSample?" (sample data)":""}</h3><table style="border-collapse:collapse;font-size:12px;margin:12px 0;width:100%">${tr("Duration (month)",MP.map((v,i)=>i+1))}${tr("Monthly (persons)",MP.map(fmt))}${tr("Cumulative (persons)",cum.map(fmt))}</table><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:24px"><div><h4><span style="color:#004a99">■ Monthly</span>  <span style="color:#93c01f">■ Cumulative</span></h4>${a}</div><div><h4>Histogram + S-curve <span style="color:#f59e0b">— Average ${fmt(avg)}</span></h4>${b}</div></div>
  <p><b>k₁ = Lₐ / Lmax</b> = ${fmt(avg)} / ${fmt(max)} = <b>${k1.toFixed(2)}</b> ${ok(k1)?"✓ Balanced resource use (0.5–1)":"✗ Outside 0.5–1"}<br><b>k₂ = Tᵥ / T</b> = ${above} / ${n} = <b>${k2.toFixed(2)}</b> ${ok(k2)?"✓ Stable project (0.5–1)":"✗ Outside 0.5–1"}</p>`;
  mp.append(h("button",{style:"padding:8px 14px;border-radius:8px;border:0;background:#3b5bdb;color:#fff;cursor:pointer",onclick:mpEdit},"✎ Edit / insert data"))}
 function mpEdit(){let a=[...MP];const box=h("div",{class:"x full"}),grid=h("div",{style:"display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:12px 0"});
@@ -5341,10 +5341,26 @@ function mpEdit(){let a=[...MP];const box=h("div",{class:"x full"}),grid=h("div"
  box.append(h("h2",{},"Manpower data (persons per month)"),paste,grid,h("button",{onclick:()=>{a.push(0);paint()}},"+ Add month")," ",h("button",{onclick:()=>{a.pop();paint()}},"− Remove last month")," ",h("button",{onclick:()=>{a=[0];paste.value="";paint()}},"Clear all")," ",h("button",{class:"p",onclick:save},"Save")," ",h("button",{onclick:()=>box.remove()},"Cancel"));document.body.append(box);paint()}
 setInterval(async()=>{const c=document.querySelector("[data-stage]");if(!c||mp.isConnected||!role)return;let e=c.parentElement;const w=()=>e.parentElement&&e.parentElement.offsetWidth;while(w()&&e.offsetWidth<innerWidth*.6)e=e.parentElement;e.after(mp);
  if(!mpOld){mpOld=1;const v=await load("tia-manpower").catch(()=>null);if(v?.length){MP=v;mpSample=false}}mpDraw()},1500);
+/* Font settings */
+document.head.append(h("link",{rel:"stylesheet",href:"https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&family=Inter:wght@400;600;800&family=Roboto:wght@400;500;700&family=Battambang:wght@400;700&family=Noto+Sans+Khmer:wght@400;700&family=Koh+Santepheap:wght@400;700&display=swap"}));
+let FS={en:"Poppins",km:"Kantumruy Pro",sen:100,skm:100};try{Object.assign(FS,JSON.parse(get("tia-font")))}catch(e){}
+function applyFont(){const r=document.documentElement.style;r.setProperty("--fen",`'${FS.en}'`);r.setProperty("--fkm",`'${FS.km}'`);const root=document.getElementById("root");if(root)root.style.zoom=(document.querySelector("#root .font-khmer")?FS.skm:FS.sen)/100}
+setInterval(applyFont,800);
+function fontPanel(){const box=h("div",{class:"x full"}),save=()=>{put("tia-font",JSON.stringify(FS));applyFont()};
+ const pick=(label,k,list)=>{const e=h("select",{onchange:()=>{FS[k]=e.value;save()}},...list.map(n=>h("option",{},n)));e.value=FS[k];return h("p",{},label+" ",e)};
+ const size=(label,k)=>{const o=h("b",{},FS[k]+"%"),e=h("input",{type:"range",min:"90",max:"125",step:"5",oninput:()=>{FS[k]=+e.value;o.textContent=e.value+"%";save()}});e.value=FS[k];return h("p",{},label+" ",e," ",o)};
+ box.append(h("h2",{},"Font settings"),pick("English font","en",["Poppins","Montserrat","Inter","Roboto"]),size("English size","sen"),pick("Khmer font","km",["Kantumruy Pro","Battambang","Noto Sans Khmer","Koh Santepheap"]),size("Khmer size","skm"),h("p",{},"Preview: Daily Report 123 · របាយការណ៍ប្រចាំថ្ងៃ"),h("button",{onclick:()=>{FS={en:"Poppins",km:"Kantumruy Pro",sen:100,skm:100};save();box.remove()}},"Reset")," ",h("button",{class:"p",onclick:()=>box.remove()},"Done"));document.body.append(box)}
+/* 1. Hide or show work item list */
+let hideItems=get("tia-hideitems")==="1";const eye=h("button",{class:"x",style:"margin-left:auto;padding:4px 10px;border-radius:8px;border:1px solid #cbd3e6;background:#fff;color:#17203d;cursor:pointer",onclick:()=>{hideItems=!hideItems;put("tia-hideitems",hideItems?"1":"");showItems()}});
+function showItems(){const t=[...document.querySelectorAll("#root span")].find(e=>/^(Not yet complete|Item មិនទាន់បញ្ចប់)$/i.test(e.textContent.trim()));if(!t)return;const row=t.parentElement;if(eye.parentElement!==row)row.append(eye);
+ for(let n=row.nextElementSibling;n;n=n.nextElementSibling)n.style.display=hideItems?"none":"";eye.textContent=hideItems?"👁 Show details":"🙈 Hide details"}
+setInterval(showItems,800);
+/* 3. Show CAD errors on screen */
+addEventListener("error",e=>{const c=document.querySelector(".cd");if(c&&e.message)c.prepend(h("div",{style:"background:#b91c1c;color:#fff;padding:8px"},"CAD error: "+e.message+" (line "+e.lineno+")"))});
 /* Dock */
 let hide=get("tia-hidebar")==="1";
 const sq=h("button",{class:"p",onclick:()=>diagram().catch(e=>alert(e.message))},"Task sequence diagram"),tg=h("button",{onclick:()=>{hide=!hide;put("tia-hidebar",hide?"1":"0");ui()}});
-document.body.append(h("div",{class:"x dock"},h("button",{class:"p",onclick:cad},"📐 AutoCAD Online"),sq,tg));
+document.body.append(h("div",{class:"x dock"},h("button",{class:"p",onclick:()=>{try{cad()}catch(e){alert("CAD error: "+e.message)}}},"📐 AutoCAD Online"),h("button",{onclick:fontPanel},"Aa Font"),sq,tg));
 let bar;function ui(){if(!bar?.isConnected){let e=[...document.querySelectorAll("button")].find(b=>/Daily Report|Edit Dashboard/.test(b.textContent));while(e&&e.offsetWidth<innerWidth*.6)e=e.parentElement;bar=e&&e.offsetHeight<220?e:null}
  if(bar)bar.style.display=hide?"none":"";tg.textContent=hide?"▼ Top bar":"▲ Top bar";
  sq.hidden=![...document.querySelectorAll("h1,h2")].some(e=>!e.closest(".x")&&/master schedule/i.test(e.textContent))}
